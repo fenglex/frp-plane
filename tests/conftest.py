@@ -16,8 +16,8 @@ def env(tmp_path, monkeypatch):
     No module reload: every read goes through load_settings()/get_settings(), so
     only the db engine global needs resetting."""
     data = tmp_path / "data"
-    monkeypatch.setenv("FRP_OPS_DATA_DIR", str(data))
-    for var in ("FRP_OPS_SECRET_KEY", "FRP_OPS_URL", "FRP_OPS_OFFLINE_AFTER"):
+    monkeypatch.setenv("FRP_PLANE_DATA_DIR", str(data))
+    for var in ("FRP_PLANE_SECRET_KEY", "FRP_PLANE_URL", "FRP_PLANE_OFFLINE_AFTER"):
         monkeypatch.delenv(var, raising=False)
     from frp_plane.app import db
     from frp_plane.settings import load_settings

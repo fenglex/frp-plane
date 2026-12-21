@@ -11,7 +11,7 @@
       <input name="name" required pattern="[a-z0-9][a-z0-9-]{1,32}[a-z0-9]" value="{{ fd.get('name', client.name if client else '') }}"></label>
     <div class="grid2">
       <label>frps 服务端
-        <div class="muted" style="padding:6px 0">{% if frps %}{{ frps.addr }}:{{ frps.port }}{% else %}未配置（设置 FRP_OPS_FRPS_ADDR / FRP_OPS_FRPS_PORT）{% endif %}</div></label>
+        <div class="muted" style="padding:6px 0">{% if frps %}{{ frps.addr }}:{{ frps.port }}{% else %}未配置（设置 FRP_PLANE_FRPS_ADDR / FRP_PLANE_FRPS_PORT）{% endif %}</div></label>
       <label>分组 <input name="grp" value="{{ fd.get('grp', client.grp if client else 'default') }}"></label>
     </div>
     <div class="grid2">

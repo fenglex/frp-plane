@@ -17,7 +17,7 @@
     <tr><th>控制台地址</th><td><span class="mono">{{ console_url or request.base_url }}</span>{% if tls %} <span class="badge badge-ok">TLS</span>{% else %} <span class="badge badge-drift">HTTP</span>{% endif %}</td></tr>
   </table>
   {% if env_public_addr %}
-  <div class="banner banner-warn">公网地址正由环境变量 <code>FRP_OPS_PUBLIC_ADDR={{ env_public_addr }}</code> 覆盖，这里保存的值会在下次读取时被它改回。要在页面里配置，请先从 console.env 删掉该变量并重启 frp-plane。</div>
+  <div class="banner banner-warn">公网地址正由环境变量 <code>FRP_PLANE_PUBLIC_ADDR={{ env_public_addr }}</code> 覆盖，这里保存的值会在下次读取时被它改回。要在页面里配置，请先从 console.env 删掉该变量并重启 frp-plane。</div>
   {% endif %}
   <form method="post" action="/settings/server" class="server-form">
     <input type="hidden" name="_csrf" value="{{ csrf }}">

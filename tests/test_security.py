@@ -67,7 +67,7 @@ def test_cookie_api_writes_require_same_origin(ui, admin, setup):
 
 # ------------------------------------------------------------------ M3 login throttle
 def test_login_throttle_is_per_ip_and_never_locks_the_account(ui, admin, monkeypatch):
-    monkeypatch.setenv("FRP_OPS_TRUST_PROXY", "1")
+    monkeypatch.setenv("FRP_PLANE_TRUST_PROXY", "1")
     a = {"X-Forwarded-For": "203.0.113.5"}
     b = {"X-Forwarded-For": "198.51.100.7"}
     for _ in range(5):
@@ -82,13 +82,13 @@ def test_login_throttle_is_per_ip_and_never_locks_the_account(ui, admin, monkeyp
     r = ui.post("/login", data={"username": "admin", "password": "nope"}, headers=a)
     assert r.status_code == 429
     # spoofing X-Forwarded-For is ignored unless the proxy is trusted
-    monkeypatch.delenv("FRP_OPS_TRUST_PROXY")
+    monkeypatch.delenv("FRP_PLANE_TRUST_PROXY")
     r = ui.post("/login", data={"username": "admin", "password": "nope"}, headers=a)
     assert r.status_code == 200  # testclient's own IP is not blocked
 
 
 def test_login_throttle_memory_is_bounded(ui, admin, monkeypatch):
-    monkeypatch.setenv("FRP_OPS_TRUST_PROXY", "1")
+    monkeypatch.setenv("FRP_PLANE_TRUST_PROXY", "1")
     from frp_plane.web import pages
 
     throttle = pages._THROTTLE
@@ -208,9 +208,9 @@ def test_ca_cert_endpoint_and_https_base(monkeypatch, tmp_path, env, admin):
         assert tc.get("/ca.crt").status_code == 404                  # no TLS configured
     pem = tmp_path / "cert.pem"
     pem.write_text("-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----\n")
-    monkeypatch.setenv("FRP_OPS_TLS_CERTFILE", str(pem))
-    monkeypatch.setenv("FRP_OPS_TLS_KEYFILE", str(tmp_path / "key.pem"))
-    monkeypatch.delenv("FRP_OPS_URL", raising=False)
+    monkeypatch.setenv("FRP_PLANE_TLS_CERTFILE", str(pem))
+    monkeypatch.setenv("FRP_PLANE_TLS_KEYFILE", str(tmp_path / "key.pem"))
+    monkeypatch.delenv("FRP_PLANE_URL", raising=False)
     with TestClient(app, base_url="https://console.example") as tc:
         r = tc.get("/ca.crt")
         assert r.status_code == 200 and r.text == pem.read_text() and r.headers["content-type"].startswith("application/x-pem-file")
@@ -247,12 +247,12 @@ def test_public_addr_env_overrides_and_settings_form(ui, admin, setup, monkeypat
     service, client, _ = setup
     from frp_plane.settings import load_settings
 
-    monkeypatch.setenv("FRP_OPS_PUBLIC_ADDR", "frps.example.com")
+    monkeypatch.setenv("FRP_PLANE_PUBLIC_ADDR", "frps.example.com")
     _login(ui, *admin)
     frps = service.single_frps(load_settings())
     assert frps.public_addr == "frps.example.com"                     # env wins
     assert service.tunnel_endpoint(frps, service.tunnel_list(client.id)[0], load_settings()).startswith("frps.example.com:")
-    monkeypatch.delenv("FRP_OPS_PUBLIC_ADDR")
+    monkeypatch.delenv("FRP_PLANE_PUBLIC_ADDR")
     html = ui.get("/settings").text
     r = ui.post("/settings/server", data={"_csrf": CSRF_RE.search(html).group(1), "public_addr": "tunnels.example.net", "vhost_http_port": "80",
                                           "vhost_https_port": "443"}, follow_redirects=False)
@@ -384,12 +384,12 @@ def test_default_listen_host_is_loopback(monkeypatch):
     """Secure default: serve binds 127.0.0.1 unless explicitly overridden."""
     from frp_plane.settings import load_settings
 
-    monkeypatch.delenv("FRP_OPS_LISTEN_HOST", raising=False)
-    monkeypatch.delenv("FRP_OPS_LISTEN_PORT", raising=False)
+    monkeypatch.delenv("FRP_PLANE_LISTEN_HOST", raising=False)
+    monkeypatch.delenv("FRP_PLANE_LISTEN_PORT", raising=False)
     s = load_settings()
     assert s.listen_host == "127.0.0.1" and s.listen_port == 18000
-    monkeypatch.setenv("FRP_OPS_LISTEN_HOST", "0.0.0.0")
-    monkeypatch.setenv("FRP_OPS_LISTEN_PORT", "18001")
+    monkeypatch.setenv("FRP_PLANE_LISTEN_HOST", "0.0.0.0")
+    monkeypatch.setenv("FRP_PLANE_LISTEN_PORT", "18001")
     s = load_settings()
     assert s.listen_host == "0.0.0.0" and s.listen_port == 18001
     # install-server.sh defaults to loopback too
@@ -419,7 +419,7 @@ def test_frps_default_port_is_8443(env, monkeypatch):
     from frp_plane.app import service
     from frp_plane.settings import load_settings
 
-    monkeypatch.delenv("FRP_OPS_FRPS_PORT", raising=False)
+    monkeypatch.delenv("FRP_PLANE_FRPS_PORT", raising=False)
     frps = service.single_frps(load_settings())
     assert frps.port == 8443
     src = (Path(__file__).resolve().parents[1] / "src/frp_plane/deploy/install-server.sh").read_text()
@@ -427,17 +427,17 @@ def test_frps_default_port_is_8443(env, monkeypatch):
 
 
 def test_frps_port_env_seeds_once_and_cli_update_persists(env, monkeypatch):
-    """FRP_OPS_FRPS_PORT 只初始化新记录；本机 CLI `frps set --port` 修改后持久生效，不会被旧 env 打回。"""
+    """FRP_PLANE_FRPS_PORT 只初始化新记录；本机 CLI `frps set --port` 修改后持久生效，不会被旧 env 打回。"""
     from typer.testing import CliRunner
 
     from frp_plane import cli
     from frp_plane.app import service
     from frp_plane.settings import load_settings
 
-    monkeypatch.setenv("FRP_OPS_FRPS_PORT", "18443")
+    monkeypatch.setenv("FRP_PLANE_FRPS_PORT", "18443")
     frps = service.single_frps(load_settings())
     assert frps.port == 18443
-    monkeypatch.setenv("FRP_OPS_FRPS_PORT", "443")
+    monkeypatch.setenv("FRP_PLANE_FRPS_PORT", "443")
     assert service.single_frps(load_settings()).port == 18443  # env does not override existing row
 
     r = CliRunner().invoke(cli.app, ["frps", "set", "--port", "9443"])

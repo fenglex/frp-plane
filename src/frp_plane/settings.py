@@ -37,7 +37,7 @@ def _https_only(name: str, default: str = "") -> str:
 
 
 def default_data_dir() -> Path:
-    env = os.environ.get("FRP_OPS_DATA_DIR")
+    env = os.environ.get("FRP_PLANE_DATA_DIR")
     if env:
         return Path(env).expanduser()
     if Path(DEFAULT_DATA_DIR).is_dir():
@@ -128,25 +128,25 @@ class Settings:
 def load_settings(data_dir: Path | str | None = None) -> Settings:
     return Settings(
         data_dir=Path(data_dir).expanduser() if data_dir else default_data_dir(),
-        listen_host=os.environ.get("FRP_OPS_LISTEN_HOST", "").strip() or "127.0.0.1",
-        listen_port=_env_int("FRP_OPS_LISTEN_PORT", 18000),
-        external_url=os.environ.get("FRP_OPS_URL", "").rstrip("/"),
-        offline_after=_env_int("FRP_OPS_OFFLINE_AFTER", 90),
-        session_idle_minutes=_env_int("FRP_OPS_SESSION_IDLE_MINUTES", 15),
-        secure_cookie=None if os.environ.get("FRP_OPS_SECURE_COOKIE", "") == "" else _env_bool("FRP_OPS_SECURE_COOKIE"),
-        tls_certfile=os.environ.get("FRP_OPS_TLS_CERTFILE", "").strip(),
-        tls_keyfile=os.environ.get("FRP_OPS_TLS_KEYFILE", "").strip(),
-        trust_proxy_headers=_env_bool("FRP_OPS_TRUST_PROXY"),
+        listen_host=os.environ.get("FRP_PLANE_LISTEN_HOST", "").strip() or "127.0.0.1",
+        listen_port=_env_int("FRP_PLANE_LISTEN_PORT", 18000),
+        external_url=os.environ.get("FRP_PLANE_URL", "").rstrip("/"),
+        offline_after=_env_int("FRP_PLANE_OFFLINE_AFTER", 90),
+        session_idle_minutes=_env_int("FRP_PLANE_SESSION_IDLE_MINUTES", 15),
+        secure_cookie=None if os.environ.get("FRP_PLANE_SECURE_COOKIE", "") == "" else _env_bool("FRP_PLANE_SECURE_COOKIE"),
+        tls_certfile=os.environ.get("FRP_PLANE_TLS_CERTFILE", "").strip(),
+        tls_keyfile=os.environ.get("FRP_PLANE_TLS_KEYFILE", "").strip(),
+        trust_proxy_headers=_env_bool("FRP_PLANE_TRUST_PROXY"),
         # Only https sources: a plaintext mirror would let anyone on the path swap the frp binary
         # and its checksum together.
-        github_mirror=_https_only("FRP_OPS_GITHUB_MIRROR"),
-        github_api=_https_only("FRP_OPS_GITHUB_API", "https://api.github.com"),
-        login_max_failures=_env_int("FRP_OPS_LOGIN_MAX_FAILURES", 5),
-        login_lock_seconds=_env_int("FRP_OPS_LOGIN_LOCK_SECONDS", 600),
-        snapshot_keep=_env_int("FRP_OPS_SNAPSHOT_KEEP", 10),
-        frps_addr=os.environ.get("FRP_OPS_FRPS_ADDR", "").strip(),
-        frps_port=_env_int("FRP_OPS_FRPS_PORT", 0),
-        frps_token=os.environ.get("FRP_OPS_FRPS_TOKEN", "").strip(),
-        frps_version=os.environ.get("FRP_OPS_FRPS_VERSION", "").strip(),
-        frps_public_addr=os.environ.get("FRP_OPS_PUBLIC_ADDR", "").strip(),
+        github_mirror=_https_only("FRP_PLANE_GITHUB_MIRROR"),
+        github_api=_https_only("FRP_PLANE_GITHUB_API", "https://api.github.com"),
+        login_max_failures=_env_int("FRP_PLANE_LOGIN_MAX_FAILURES", 5),
+        login_lock_seconds=_env_int("FRP_PLANE_LOGIN_LOCK_SECONDS", 600),
+        snapshot_keep=_env_int("FRP_PLANE_SNAPSHOT_KEEP", 10),
+        frps_addr=os.environ.get("FRP_PLANE_FRPS_ADDR", "").strip(),
+        frps_port=_env_int("FRP_PLANE_FRPS_PORT", 0),
+        frps_token=os.environ.get("FRP_PLANE_FRPS_TOKEN", "").strip(),
+        frps_version=os.environ.get("FRP_PLANE_FRPS_VERSION", "").strip(),
+        frps_public_addr=os.environ.get("FRP_PLANE_PUBLIC_ADDR", "").strip(),
     )

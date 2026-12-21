@@ -49,7 +49,7 @@ class ServiceError(Exception):
 # ====================================================================== bootstrap
 def bootstrap(settings: Settings) -> tuple[str, str] | None:
     """Create dirs + schema; create the fixed admin account when the user table is empty
-    and make sure the single frps row exists (seeded from FRP_OPS_FRPS_*).
+    and make sure the single frps row exists (seeded from FRP_PLANE_FRPS_*).
     Returns (username, password) only on the very first run."""
     settings.ensure_dirs()
     from .db import init_db, init_engine
@@ -70,10 +70,10 @@ def bootstrap(settings: Settings) -> tuple[str, str] | None:
 
 # ====================================================================== frps
 # There is exactly one frps server. Its single row is seeded from
-# FRP_OPS_FRPS_* on first use. For addr/token/version/public_addr any
+# FRP_PLANE_FRPS_* on first use. For addr/token/version/public_addr any
 # non-empty env value keeps overriding the row; `port` is seeded only: after the
 # row exists, change it persistently with `frp-plane frps set --port N`
-# (otherwise an old FRP_OPS_FRPS_PORT in console.env would revert CLI edits).
+# (otherwise an old FRP_PLANE_FRPS_PORT in console.env would revert CLI edits).
 DEFAULT_FRPS_PORT = 8443
 
 

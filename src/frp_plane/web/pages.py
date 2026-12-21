@@ -156,7 +156,7 @@ async def logout(request: Request):
 def _public_addr_source(frps, settings) -> str:
     """Human explanation of how the effective public host was chosen (settings page)."""
     if settings.frps_public_addr:
-        return "（来自环境变量 FRP_OPS_PUBLIC_ADDR）"
+        return "（来自环境变量 FRP_PLANE_PUBLIC_ADDR）"
     if frps.public_addr:
         return "（此处手动配置）"
     if service._is_public_host(frps.addr):

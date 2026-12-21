@@ -79,7 +79,7 @@ install -m 755 "frp_${FRP_VER}_linux_${ARCH}/frps" /usr/local/bin/frps
 /usr/local/bin/frps --version
 ```
 
-> 国内网络访问 GitHub 慢时，可在执行下载前设置代理或使用镜像；frp-plane 侧对应变量是 `FRP_OPS_GITHUB_MIRROR`，只影响控制台下载 frp 包。
+> 国内网络访问 GitHub 慢时，可在执行下载前设置代理或使用镜像；frp-plane 侧对应变量是 `FRP_PLANE_GITHUB_MIRROR`，只影响控制台下载 frp 包。
 
 ### 3.2 生成 token 并写 `frps.toml`
 
@@ -99,13 +99,13 @@ auth.token = "${TOKEN}"
 # webServer.password = "change-me"
 CONF
 chmod 600 /etc/frp/frps.toml
-echo "FRPS_TOKEN=$TOKEN"   # 记下 token，后面填到 frp-plane 的 FRP_OPS_FRPS_TOKEN
+echo "FRPS_TOKEN=$TOKEN"   # 记下 token，后面填到 frp-plane 的 FRP_PLANE_FRPS_TOKEN
 ```
 
 > 关键注意点：
 > - `bindAddr` 在公网 NAT 机器上应绑定内网网卡地址，不要盲目绑 `0.0.0.0` 导致端口冲突或不可达。
-> - `auth.token` 是 frps 与所有 frpc 的共享认证密钥，必须与 frp-plane 的 `FRP_OPS_FRPS_TOKEN` 完全一致。
-> - 若在云厂商机器上遇到域名 SNI 拦截，请直接使用公网 IP 作为 `FRP_OPS_FRPS_ADDR`。
+> - `auth.token` 是 frps 与所有 frpc 的共享认证密钥，必须与 frp-plane 的 `FRP_PLANE_FRPS_TOKEN` 完全一致。
+> - 若在云厂商机器上遇到域名 SNI 拦截，请直接使用公网 IP 作为 `FRP_PLANE_FRPS_ADDR`。
 
 ### 3.3 systemd 启动 frps
 
@@ -171,7 +171,7 @@ bash src/frp_plane/deploy/install-server.sh \
 | `--host <ip>` | `127.0.0.1` | 监听地址；默认仅本机，推荐 SSH 隧道/本机反代访问；确认有防火墙保护时再显式 `0.0.0.0` |
 | `--port <port>` | `18000` | 控制台监听端口 |
 | `--url <url>` | `http://<公网出口IP>:<port>` | 客户端可达的控制台 URL，用于生成接入命令（升级重跑沿用 `console.env` 旧值；启用 TLS 后必须/自动为 `https://`） |
-| `--tls-cert` / `--tls-key` | 空 | 控制台直接以 HTTPS 运行（PEM 证书 + 私钥）；写入 `console.env` 的 `FRP_OPS_TLS_CERTFILE/KEYFILE` |
+| `--tls-cert` / `--tls-key` | 空 | 控制台直接以 HTTPS 运行（PEM 证书 + 私钥）；写入 `console.env` 的 `FRP_PLANE_TLS_CERTFILE/KEYFILE` |
 | `--data-dir <dir>` | `/var/lib/frp-plane` | 数据目录（SQLite、快照、frp 包缓存） |
 | `--frps-addr <addr>` | 首次安装 = 公网出口 IP | 客户端可访问的 frps 地址/IP/域名，写入客户端配置（升级重跑沿用旧值） |
 | `--frps-port <port>` | `8443` | frps `bindPort`（首次创建 frps 记录时写入；之后用本机 `frp-plane frps set --port` 修改并持久生效） |
@@ -222,13 +222,13 @@ frp-plane 只有一个 frps 服务端，其地址、端口、token、版本来�
 
 ```bash
 # /opt/frp-plane/console.env
-FRP_OPS_FRPS_ADDR=203.0.113.10
-FRP_OPS_FRPS_PORT=8443
-FRP_OPS_FRPS_TOKEN=<FRPS_TOKEN>
-FRP_OPS_FRPS_VERSION=0.72.1
+FRP_PLANE_FRPS_ADDR=203.0.113.10
+FRP_PLANE_FRPS_PORT=8443
+FRP_PLANE_FRPS_TOKEN=<FRPS_TOKEN>
+FRP_PLANE_FRPS_VERSION=0.72.1
 ```
 
-- 首次启动/首次访问时按这些值创建唯一 frps 记录；之后 `FRP_OPS_FRPS_PORT` 不再覆盖已有记录——端口用 `frp-plane frps set --port 8443` 修改并持久生效（默认 8443），其余非空环境变量仍覆盖库中对应字段。
+- 首次启动/首次访问时按这些值创建唯一 frps 记录；之后 `FRP_PLANE_FRPS_PORT` 不再覆盖已有记录——端口用 `frp-plane frps set --port 8443` 修改并持久生效（默认 8443），其余非空环境变量仍覆盖库中对应字段。
 - 修改后执行 `systemctl restart frp-plane` 生效；页面登录后，页脚会显示 `frps v<版本>`。
 - frps 绑在内网/回环地址、而客户端从公网连时，再设置一个「公网地址」用于隧道远端地址的展示与复制
   （`frps set --public-addr`，只是数据库字段，不走环境变量）；http/https 隧道用非标 vhost 端口时一并设置：
@@ -312,7 +312,7 @@ tail -n 50 /var/lib/frp-plane/<name>/agent.log
 
 | 维度 | 取值 | 含义 |
 |---|---|---|
-| 连接 | 在线 / 离线 | 超过 `FRP_OPS_OFFLINE_AFTER`（默认 90 秒）无上报即离线；离线时保留下面的最后结论 |
+| 连接 | 在线 / 离线 | 超过 `FRP_PLANE_OFFLINE_AFTER`（默认 90 秒）无上报即离线；离线时保留下面的最后结论 |
 | 配置 | 已同步 | 客户端运行的 = 控制台当前渲染 = 最近一次下发 |
 | | 有改动未下发 | 隧道/frps 改了但没点「下发」（agent 已在跑新渲染，但没存快照/校验） |
 | | 待拉取 | 从未应用过任何配置，等 agent 下次拉取 |
@@ -334,7 +334,7 @@ set -a; . /opt/frp-plane/console.env; set +a
 /opt/frp-plane/venv/bin/frp-plane frp list
 ```
 
-之后客户端安装脚本即可从控制台下载对应包。也可通过 `FRP_OPS_GITHUB_MIRROR` 指定 GitHub 下载镜像后执行 `frp fetch <version>`。
+之后客户端安装脚本即可从控制台下载对应包。也可通过 `FRP_PLANE_GITHUB_MIRROR` 指定 GitHub 下载镜像后执行 `frp fetch <version>`。
 
 ---
 
@@ -355,7 +355,7 @@ set -a; . /opt/frp-plane/console.env; set +a
 ### 6.2 发布与回滚
 
 - 每次发布先执行 `frpc verify --strict-config`，通过才生成快照并记录发布；
-- 快照保存在 DB 与 `<data>/snaps/<client>/<id>.toml`（0600），每个客户端默认保留最近 `FRP_OPS_SNAPSHOT_KEEP=10` 个；
+- 快照保存在 DB 与 `<data>/snaps/<client>/<id>.toml`（0600），每个客户端默认保留最近 `FRP_PLANE_SNAPSHOT_KEEP=10` 个；
 - 历史快照在「快照」页按客户端筛选查看，进入快照详情可回滚（恢复当时的隧道定义并重新下发新版本）；
 - 已移除客户端详情页的回滚列表，回滚入口统一在快照详情页。
 
@@ -390,24 +390,24 @@ curl -fsSL http://<CONSOLE_IP>:18000/install.sh | bash -s -- \
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `FRP_OPS_DATA_DIR` | `/var/lib/frp-plane` | 数据目录（SQLite、快照、frp 包、staging） |
-| `FRP_OPS_URL` | 空（回退请求 Host） | 对外访问的控制台 base URL，用于生成接入命令 |
-| `FRP_OPS_LISTEN_HOST` | `127.0.0.1` | 监听地址（`frp-plane serve`）；默认仅本机，远程经 SSH 隧道/反代 |
-| `FRP_OPS_LISTEN_PORT` | `18000` | 监听端口 |
-| `FRP_OPS_SESSION_IDLE_MINUTES` | `15` | 页面会话空闲超时（分钟） |
-| `FRP_OPS_OFFLINE_AFTER` | `90` | 超过多少秒无 agent 上报判 offline |
-| `FRP_OPS_SECURE_COOKIE` | `0` | 置 `1` 时 Cookie 仅 HTTPS 发送（配合反代 TLS；控制台自带 TLS 时自动开启） |
-| `FRP_OPS_TLS_CERTFILE` / `FRP_OPS_TLS_KEYFILE` | 空 | 控制台直接以 HTTPS 运行（PEM 证书/私钥），同时自动：Secure Cookie、HSTS、接入命令切 https |
-| `FRP_OPS_PUBLIC_ADDR` | 空 | frps 公网地址（IP 或域名）预设值；页面「设置 → 服务端」可改 |
-| `FRP_OPS_LOGIN_MAX_FAILURES` | `5` | 连续登录失败次数上限 |
-| `FRP_OPS_LOGIN_LOCK_SECONDS` | `600` | 登录失败锁定时长（秒） |
-| `FRP_OPS_SNAPSHOT_KEEP` | `10` | 每客户端保留快照数量 |
-| `FRP_OPS_GITHUB_MIRROR` | 空 | `https://github.com/` 前缀的镜像地址，用于下载 frp 发行包 |
-| `FRP_OPS_GITHUB_API` | `https://api.github.com` | GitHub API 地址（镜像/代理场景） |
-| `FRP_OPS_FRPS_ADDR` | 空 | 单 frps 地址（客户端可访问 IP/域名） |
-| `FRP_OPS_FRPS_PORT` | `0`（未设置，记录默认 8443） | frps `bindPort`；仅首次创建记录时写入，之后用 `frp-plane frps set --port` 修改 |
-| `FRP_OPS_FRPS_TOKEN` | 空 | frps `auth.token`（与 frps.toml 一致） |
-| `FRP_OPS_FRPS_VERSION` | 空 | frps 版本展示（页面页脚） |
+| `FRP_PLANE_DATA_DIR` | `/var/lib/frp-plane` | 数据目录（SQLite、快照、frp 包、staging） |
+| `FRP_PLANE_URL` | 空（回退请求 Host） | 对外访问的控制台 base URL，用于生成接入命令 |
+| `FRP_PLANE_LISTEN_HOST` | `127.0.0.1` | 监听地址（`frp-plane serve`）；默认仅本机，远程经 SSH 隧道/反代 |
+| `FRP_PLANE_LISTEN_PORT` | `18000` | 监听端口 |
+| `FRP_PLANE_SESSION_IDLE_MINUTES` | `15` | 页面会话空闲超时（分钟） |
+| `FRP_PLANE_OFFLINE_AFTER` | `90` | 超过多少秒无 agent 上报判 offline |
+| `FRP_PLANE_SECURE_COOKIE` | `0` | 置 `1` 时 Cookie 仅 HTTPS 发送（配合反代 TLS；控制台自带 TLS 时自动开启） |
+| `FRP_PLANE_TLS_CERTFILE` / `FRP_PLANE_TLS_KEYFILE` | 空 | 控制台直接以 HTTPS 运行（PEM 证书/私钥），同时自动：Secure Cookie、HSTS、接入命令切 https |
+| `FRP_PLANE_PUBLIC_ADDR` | 空 | frps 公网地址（IP 或域名）预设值；页面「设置 → 服务端」可改 |
+| `FRP_PLANE_LOGIN_MAX_FAILURES` | `5` | 连续登录失败次数上限 |
+| `FRP_PLANE_LOGIN_LOCK_SECONDS` | `600` | 登录失败锁定时长（秒） |
+| `FRP_PLANE_SNAPSHOT_KEEP` | `10` | 每客户端保留快照数量 |
+| `FRP_PLANE_GITHUB_MIRROR` | 空 | `https://github.com/` 前缀的镜像地址，用于下载 frp 发行包 |
+| `FRP_PLANE_GITHUB_API` | `https://api.github.com` | GitHub API 地址（镜像/代理场景） |
+| `FRP_PLANE_FRPS_ADDR` | 空 | 单 frps 地址（客户端可访问 IP/域名） |
+| `FRP_PLANE_FRPS_PORT` | `0`（未设置，记录默认 8443） | frps `bindPort`；仅首次创建记录时写入，之后用 `frp-plane frps set --port` 修改 |
+| `FRP_PLANE_FRPS_TOKEN` | 空 | frps `auth.token`（与 frps.toml 一致） |
+| `FRP_PLANE_FRPS_VERSION` | 空 | frps 版本展示（页面页脚） |
 
 修改 `console.env` 后：
 
@@ -416,13 +416,13 @@ systemctl restart frp-plane
 systemctl status frp-plane --no-pager
 ```
 
-> `FRP_OPS_FRPS_*` 非空字段（`FRP_OPS_FRPS_PORT` 除外）在每次读取配置时会覆盖数据库中的唯一 frps 记录；不想被环境变量覆盖时，请从 `console.env` 删除对应行。`FRP_OPS_FRPS_PORT` 只在首次创建记录时生效，之后请用本机 `frp-plane frps set --port <端口>` 修改。
+> `FRP_PLANE_FRPS_*` 非空字段（`FRP_PLANE_FRPS_PORT` 除外）在每次读取配置时会覆盖数据库中的唯一 frps 记录；不想被环境变量覆盖时，请从 `console.env` 删除对应行。`FRP_PLANE_FRPS_PORT` 只在首次创建记录时生效，之后请用本机 `frp-plane frps set --port <端口>` 修改。
 
 ---
 
 ## 8. 反向代理与 HTTPS（推荐生产使用）
 
-生产环境建议仅暴露 80/443，把 18000 放在内网或本机反代后面，并启用 HTTPS + `FRP_OPS_SECURE_COOKIE=1`。
+生产环境建议仅暴露 80/443，把 18000 放在内网或本机反代后面，并启用 HTTPS + `FRP_PLANE_SECURE_COOKIE=1`。
 
 ### 8.1 Nginx 示例
 
@@ -443,12 +443,12 @@ server {
 }
 ```
 
-控制台默认已仅本机监听（`127.0.0.1`；如曾改过请设回 `--host 127.0.0.1` 或 `console.env` 中 `FRP_OPS_LISTEN_HOST=127.0.0.1`），并设置：
+控制台默认已仅本机监听（`127.0.0.1`；如曾改过请设回 `--host 127.0.0.1` 或 `console.env` 中 `FRP_PLANE_LISTEN_HOST=127.0.0.1`），并设置：
 
 ```
-FRP_OPS_URL=https://console.example.com
-FRP_OPS_SECURE_COOKIE=1
-FRP_OPS_TRUST_PROXY=1      # 登录限速按 X-Forwarded-For 里的真实来源 IP 计数
+FRP_PLANE_URL=https://console.example.com
+FRP_PLANE_SECURE_COOKIE=1
+FRP_PLANE_TRUST_PROXY=1      # 登录限速按 X-Forwarded-For 里的真实来源 IP 计数
 ```
 
 ### 8.0 控制台自带 TLS（没有反代 / 内网使用）
@@ -456,9 +456,9 @@ FRP_OPS_TRUST_PROXY=1      # 登录限速按 X-Forwarded-For 里的真实来源 
 不想装 Nginx 时直接给控制台证书，监听端口改成 443（或 8443）：
 
 ```bash
-FRP_OPS_TLS_CERTFILE=/etc/frp-plane/cert.pem
-FRP_OPS_TLS_KEYFILE=/etc/frp-plane/key.pem
-FRP_OPS_URL=https://console.example.com:8443
+FRP_PLANE_TLS_CERTFILE=/etc/frp-plane/cert.pem
+FRP_PLANE_TLS_KEYFILE=/etc/frp-plane/key.pem
+FRP_PLANE_URL=https://console.example.com:8443
 ```
 
 - 证书可用 Let's Encrypt（有域名）或 `openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=<域名或IP>" -keyout key.pem -out cert.pem` 自签；
@@ -466,7 +466,7 @@ FRP_OPS_URL=https://console.example.com:8443
 - 自签/私有 CA 时客户端接入命令末尾追加 `--ca /path/to/ca.crt`，证书可从 `https://<CONSOLE>/ca.crt` 下载（无 TLS 时该地址 404）；
 - 公网部署务必配合 TLS：客户端接入链路（`install.sh` → bootstrap → frp 包）会把客户端 token 和 frps token 明文下发，HTTP 下等于对路上所有人可见。
 
-> 客户端接入命令和 agent API 都走 `FRP_OPS_URL`，反代需同时转发 `/install.sh`、`/api/v1/agent/*`、`/static/*` 和页面路由。
+> 客户端接入命令和 agent API 都走 `FRP_PLANE_URL`，反代需同时转发 `/install.sh`、`/api/v1/agent/*`、`/static/*` 和页面路由。
 
 ### 8.2 Caddy 示例
 
@@ -601,9 +601,9 @@ curl -v http://127.0.0.1:18000/healthz
 ss -lntp | grep 18000
 ```
 
-- 端口未监听：检查 `console.env` 的 `FRP_OPS_LISTEN_HOST/PORT` 和 systemd 状态。
+- 端口未监听：检查 `console.env` 的 `FRP_PLANE_LISTEN_HOST/PORT` 和 systemd 状态。
 - 健康检查正常但外网访问不了：检查防火墙/安全组/反向代理。
-- 登录被锁：等待 `FRP_OPS_LOGIN_LOCK_SECONDS`（默认 600 秒）或重启服务后重试；初始账号就是 `admin / admin`，登录后应马上改密。
+- 登录被锁：等待 `FRP_PLANE_LOGIN_LOCK_SECONDS`（默认 600 秒）或重启服务后重试；初始账号就是 `admin / admin`，登录后应马上改密。
 
 ### 11.2 客户端一直 offline / pending
 
@@ -630,16 +630,16 @@ nc -vz <FRPS_IP> <FRPS_PORT>
 journalctl -u frpc-<name> -n 100 --no-pager
 ```
 
-- token 不一致：核对 `FRP_OPS_FRPS_TOKEN` 与 `frps.toml` 的 `auth.token`，修改后重启控制台并重新发布/重载客户端。
+- token 不一致：核对 `FRP_PLANE_FRPS_TOKEN` 与 `frps.toml` 的 `auth.token`，修改后重启控制台并重新发布/重载客户端。
 - 端口不通：检查 frps 服务、防火墙/安全组、frps 的 `bindAddr`/`bindPort`。
-- 域名 SNI 被链路拦截：改用 IP 作为 `FRP_OPS_FRPS_ADDR`。
+- 域名 SNI 被链路拦截：改用 IP 作为 `FRP_PLANE_FRPS_ADDR`。
 - remotePort 冲突：每个隧道在 frps 上全局唯一，修改或删除冲突隧道。
 
 ### 11.4 frp 包下载失败
 
 - 服务端执行 `frp list` 看是否已缓存目标版本；
 - 无外网时用 `frp import` 导入官方 tar.gz；
-- 有代理/镜像时在 `console.env` 设置 `FRP_OPS_GITHUB_MIRROR` 后重启，再执行 `frp fetch <version>`；
+- 有代理/镜像时在 `console.env` 设置 `FRP_PLANE_GITHUB_MIRROR` 后重启，再执行 `frp fetch <version>`；
 - 安装脚本下载客户端 frpc 失败时，检查控制台日志与 `/api/v1/agent/frp/<os>/<arch>/<version>` 是否可达（客户端需带 token 访问）。
 
 ### 11.5 页面样式/脚本异常
@@ -669,9 +669,9 @@ curl -fsSL http://<CONSOLE_IP>:18000/install.sh | bash -s -- \
 ## 12. 安全建议
 
 - 首次登录立即修改 `admin/admin` 默认密码；关闭或限制控制台端口暴露范围（仅内网/VPN 或反代 HTTPS）。
-- `FRP_OPS_FRPS_TOKEN` 与 `frps.toml` 的 `auth.token` 使用足够长的随机值（如 `openssl rand -hex 24`），并妥善保存 `console.env`（600）。
+- `FRP_PLANE_FRPS_TOKEN` 与 `frps.toml` 的 `auth.token` 使用足够长的随机值（如 `openssl rand -hex 24`），并妥善保存 `console.env`（600）。
 - 客户端拉取 token 只存哈希，请像密码一样对待客户端 `.creds`；泄露后在面板更换 token 并重跑接入命令。
-- 生产环境使用 HTTPS，并设置 `FRP_OPS_SECURE_COOKIE=1`；反代场景控制台只监听 `127.0.0.1`。
+- 生产环境使用 HTTPS，并设置 `FRP_PLANE_SECURE_COOKIE=1`；反代场景控制台只监听 `127.0.0.1`。
 - 限制控制台机器和数据目录访问权限；定期备份 `console.db` 与快照。
 - 遵循最小暴露原则：frps 仅放行所需 `bindPort` 与业务隧道端口，frps dashboard 仅监听 `127.0.0.1` 或关闭。
 
@@ -681,10 +681,10 @@ curl -fsSL http://<CONSOLE_IP>:18000/install.sh | bash -s -- \
 
 - [ ] frps 已安装并运行，`frps.toml` 的 `bindPort`/`auth.token` 已知悉；
 - [ ] frp-plane 已一键安装，`/healthz` 返回 ok；
-- [ ] `console.env` 中 `FRP_OPS_URL`、`FRP_OPS_FRPS_ADDR/PORT/TOKEN/VERSION` 正确；
+- [ ] `console.env` 中 `FRP_PLANE_URL`、`FRP_PLANE_FRPS_ADDR/PORT/TOKEN/VERSION` 正确；
 - [ ] 防火墙已放行 18000、frps bindPort、业务隧道端口；
 - [ ] 浏览器可登录并已修改 admin 密码；
 - [ ] 面板新建客户端并成功执行接入命令，客户端状态为 `ok`；
 - [ ] 测试一条隧道（如 SSH 映射）实际可连通；
 - [ ] 已配置数据备份（`console.db` + `snaps/`）；
-- [ ] 生产环境已上 HTTPS 并开启 `FRP_OPS_SECURE_COOKIE=1`。
+- [ ] 生产环境已上 HTTPS 并开启 `FRP_PLANE_SECURE_COOKIE=1`。

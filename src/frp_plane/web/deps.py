@@ -171,7 +171,7 @@ def base_context(request: Request, user: User | None, **extra: Any) -> dict:
 
 def client_ip(request: Request) -> str:
     """Client IP for the login throttle and the session list. X-Forwarded-For is only
-    honoured when FRP_OPS_TRUST_PROXY=1 — otherwise anyone could pick their own IP."""
+    honoured when FRP_PLANE_TRUST_PROXY=1 — otherwise anyone could pick their own IP."""
     if get_settings().trust_proxy_headers:
         fwd = request.headers.get("x-forwarded-for")
         if fwd:

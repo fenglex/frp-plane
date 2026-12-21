@@ -118,10 +118,10 @@ make_self_signed() {
 
 # 回填顺序：1) 命令行参数  2) 已有 console.env  3) 内置默认值
 envf() { if [[ -f "$ENV_FILE" ]]; then sed -n "s/^$1=//p" "$ENV_FILE" | head -1; fi; }
-for pair in PORT:FRP_OPS_LISTEN_PORT HOST:FRP_OPS_LISTEN_HOST PUBLIC_URL:FRP_OPS_URL \
-            DATA_DIR:FRP_OPS_DATA_DIR FRPS_ADDR:FRP_OPS_FRPS_ADDR FRPS_PORT:FRP_OPS_FRPS_PORT \
-            FRPS_TOKEN:FRP_OPS_FRPS_TOKEN FRPS_VERSION:FRP_OPS_FRPS_VERSION \
-            TLS_CERT:FRP_OPS_TLS_CERTFILE TLS_KEY:FRP_OPS_TLS_KEYFILE PUBLIC_ADDR:FRP_OPS_PUBLIC_ADDR; do
+for pair in PORT:FRP_PLANE_LISTEN_PORT HOST:FRP_PLANE_LISTEN_HOST PUBLIC_URL:FRP_PLANE_URL \
+            DATA_DIR:FRP_PLANE_DATA_DIR FRPS_ADDR:FRP_PLANE_FRPS_ADDR FRPS_PORT:FRP_PLANE_FRPS_PORT \
+            FRPS_TOKEN:FRP_PLANE_FRPS_TOKEN FRPS_VERSION:FRP_PLANE_FRPS_VERSION \
+            TLS_CERT:FRP_PLANE_TLS_CERTFILE TLS_KEY:FRP_PLANE_TLS_KEYFILE PUBLIC_ADDR:FRP_PLANE_PUBLIC_ADDR; do
   var="${pair%%:*}"
   if [[ -z "${!var}" ]]; then printf -v "$var" '%s' "$(envf "${pair#*:}")"; fi
 done
@@ -163,30 +163,30 @@ log "写环境文件 $ENV_FILE"
 umask 077
 {
 cat <<EOF
-FRP_OPS_DATA_DIR=$DATA_DIR
-FRP_OPS_URL=$PUBLIC_URL
-FRP_OPS_LISTEN_HOST=$HOST
-FRP_OPS_LISTEN_PORT=$PORT
-FRP_OPS_SESSION_IDLE_MINUTES=15
-FRP_OPS_OFFLINE_AFTER=90
-FRP_OPS_FRPS_ADDR=$FRPS_ADDR
-FRP_OPS_FRPS_PORT=$FRPS_PORT
-FRP_OPS_FRPS_TOKEN=$FRPS_TOKEN
-FRP_OPS_FRPS_VERSION=$FRPS_VERSION
+FRP_PLANE_DATA_DIR=$DATA_DIR
+FRP_PLANE_URL=$PUBLIC_URL
+FRP_PLANE_LISTEN_HOST=$HOST
+FRP_PLANE_LISTEN_PORT=$PORT
+FRP_PLANE_SESSION_IDLE_MINUTES=15
+FRP_PLANE_OFFLINE_AFTER=90
+FRP_PLANE_FRPS_ADDR=$FRPS_ADDR
+FRP_PLANE_FRPS_PORT=$FRPS_PORT
+FRP_PLANE_FRPS_TOKEN=$FRPS_TOKEN
+FRP_PLANE_FRPS_VERSION=$FRPS_VERSION
 EOF
-[[ -n "$PUBLIC_ADDR" ]] && echo "FRP_OPS_PUBLIC_ADDR=$PUBLIC_ADDR"
+[[ -n "$PUBLIC_ADDR" ]] && echo "FRP_PLANE_PUBLIC_ADDR=$PUBLIC_ADDR"
 if [[ -n "$TLS_CERT" ]]; then
   cat <<EOF
-FRP_OPS_TLS_CERTFILE=$TLS_CERT
-FRP_OPS_TLS_KEYFILE=$TLS_KEY
+FRP_PLANE_TLS_CERTFILE=$TLS_CERT
+FRP_PLANE_TLS_KEYFILE=$TLS_KEY
 EOF
 fi
 cat <<'EOF'
-# 单 frps 部署：FRP_OPS_FRPS_ADDR 为控制台生成的客户端配置里的 frps 地址
-# （公网可达 IP/域名）；FRP_OPS_FRPS_TOKEN 必须与 frps.toml 的 auth.token 一致
-# FRP_OPS_PUBLIC_ADDR：隧道对外地址（IP 或域名），首次 init 时写入 frps.public_addr；之后用 `frp-plane frps set --public-addr` 改
-# FRP_OPS_TLS_CERTFILE/KEYFILE：控制台 https 证书；配置后 cookie 自动带 Secure，/ca.crt 提供证书供客户端下载
-# FRP_OPS_TRUST_PROXY=1：仅当控制台前面有反向代理终止 TLS 时打开（才会信任 X-Forwarded-For/Proto）
+# 单 frps 部署：FRP_PLANE_FRPS_ADDR 为控制台生成的客户端配置里的 frps 地址
+# （公网可达 IP/域名）；FRP_PLANE_FRPS_TOKEN 必须与 frps.toml 的 auth.token 一致
+# FRP_PLANE_PUBLIC_ADDR：隧道对外地址（IP 或域名），首次 init 时写入 frps.public_addr；之后用 `frp-plane frps set --public-addr` 改
+# FRP_PLANE_TLS_CERTFILE/KEYFILE：控制台 https 证书；配置后 cookie 自动带 Secure，/ca.crt 提供证书供客户端下载
+# FRP_PLANE_TRUST_PROXY=1：仅当控制台前面有反向代理终止 TLS 时打开（才会信任 X-Forwarded-For/Proto）
 EOF
 } > "$INSTALL_DIR/console.env"
 chmod 600 "$INSTALL_DIR/console.env"
@@ -244,7 +244,7 @@ echo "    /healthz OK"
 if [[ $FETCH_FRP -eq 1 ]]; then
   log "预取 frp 发行包 $FRP_VERSION（失败不影响控制台运行，之后可手动 frp fetch）"
   set +e
-  env $(grep -o 'FRP_OPS_[A-Z_]*=[^ ]*' "$INSTALL_DIR/console.env" | tr '\n' ' ') \
+  env $(grep -o 'FRP_PLANE_[A-Z_]*=[^ ]*' "$INSTALL_DIR/console.env" | tr '\n' ' ') \
     "$CLI" frp fetch "$FRP_VERSION" || echo "    WARN: frp fetch 失败（无外网？）。控制台内新建客户端前需先 frp fetch。"
   set -e
 fi
@@ -266,7 +266,7 @@ cat <<EOF
 ------------------------------------------------------------------------------
  下一步：
    1. 浏览器打开 $PUBLIC_URL 登录并修改初始密码
-   2. 确认 $INSTALL_DIR/console.env 中 FRP_OPS_FRPS_*（地址/端口/token/版本）正确
+   2. 确认 $INSTALL_DIR/console.env 中 FRP_PLANE_FRPS_*（地址/端口/token/版本）正确
    3. 新建客户端 → 复制一键接入命令，到目标机器执行即可
 EOF
 if [[ $SELF_SIGNED -eq 1 ]]; then

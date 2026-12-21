@@ -114,11 +114,11 @@ def passwd(
 
 @app.command()
 def serve(
-    host: str = typer.Option(None, help="监听地址（默认 127.0.0.1，可用 FRP_OPS_LISTEN_HOST 覆盖）"),
-    port: str = typer.Option(None, help="监听端口（默认 18000，可用 FRP_OPS_LISTEN_PORT 覆盖）"),
+    host: str = typer.Option(None, help="监听地址（默认 127.0.0.1，可用 FRP_PLANE_LISTEN_HOST 覆盖）"),
+    port: str = typer.Option(None, help="监听端口（默认 18000，可用 FRP_PLANE_LISTEN_PORT 覆盖）"),
     workers: int = typer.Option(1, help="进程数（保持 1，除非你清楚多进程的锁语义）"),
-    tls_cert: Path = typer.Option(None, "--tls-cert", help="TLS 证书（PEM，含中间证书）；也可用 FRP_OPS_TLS_CERTFILE"),
-    tls_key: Path = typer.Option(None, "--tls-key", help="TLS 私钥（PEM）；也可用 FRP_OPS_TLS_KEYFILE"),
+    tls_cert: Path = typer.Option(None, "--tls-cert", help="TLS 证书（PEM，含中间证书）；也可用 FRP_PLANE_TLS_CERTFILE"),
+    tls_key: Path = typer.Option(None, "--tls-key", help="TLS 私钥（PEM）；也可用 FRP_PLANE_TLS_KEYFILE"),
 ) -> None:
     """启动控制台 Web 服务（含 agent API）。证书就绪时自动以 https 提供服务。"""
     import os
@@ -135,7 +135,7 @@ def serve(
         typer.secho(f"错误：证书文件不存在：{cert} / {key}", fg=typer.colors.RED, err=True)
         raise typer.Exit(2)
     if cert:
-        os.environ["FRP_OPS_TLS_CERTFILE"], os.environ["FRP_OPS_TLS_KEYFILE"] = cert, key  # the app reads them
+        os.environ["FRP_PLANE_TLS_CERTFILE"], os.environ["FRP_PLANE_TLS_KEYFILE"] = cert, key  # the app reads them
     scheme = "https" if cert else "http"
     import uvicorn
 
@@ -175,7 +175,7 @@ def frps_set_cmd(
                             public_addr=public_addr, vhost_http_port=vhost_http_port, vhost_https_port=vhost_https_port)
     except ServiceError as e:
         raise typer.Exit(_err(e))
-    typer.secho("已更新（port 已持久化，可用 frps show 确认；其余字段若 console.env 有对应 FRP_OPS_FRPS_* 需同步）", fg=typer.colors.GREEN)
+    typer.secho("已更新（port 已持久化，可用 frps show 确认；其余字段若 console.env 有对应 FRP_PLANE_FRPS_* 需同步）", fg=typer.colors.GREEN)
 
 
 def _actor() -> str:
@@ -218,7 +218,7 @@ def client_add(
         raise typer.Exit(_err(e))
     settings = _settings()
     if not settings.external_url:
-        typer.secho("提示：未设置 FRP_OPS_URL，安装命令里用占位符 <console-url>。", fg=typer.colors.YELLOW)
+        typer.secho("提示：未设置 FRP_PLANE_URL，安装命令里用占位符 <console-url>。", fg=typer.colors.YELLOW)
         base = "<console-url>"
     else:
         base = settings.external_url.rstrip("/")
