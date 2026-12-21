@@ -1,0 +1,18 @@
+{% macro badge(state) -%}
+<span class="badge badge-{{ state }}">{{ {'ok':'正常','pending':'待拉取','drift':'漂移','failed':'失败','offline':'离线'}[state] }}</span>
+{%- endmacro %}
+{% set DIM_LABELS = {
+  'conn': {'online':'在线','offline':'离线'},
+  'cfg':  {'synced':'已同步','dirty':'有改动未下发','pending':'待拉取','error':'同步失败'},
+  'run':  {'ok':'运行正常','degraded':'代理异常','down':'frpc 未运行','unknown':'无运行数据'},
+} %}
+{% macro dim(d, s) -%}
+<span class="badge badge-dim badge-dim-{{ d }} badge-dim-{{ d }}-{{ s }}">{{ DIM_LABELS[d][s] }}</span>
+{%- endmacro %}
+{% macro dims(v) -%}
+{{ dim('conn', v.conn_state) }} {{ dim('cfg', v.cfg_state) }} {{ dim('run', v.run_state) }}
+{%- endmacro %}
+{% macro push_status(s) -%}
+<span class="badge badge-push-{{ s }}">{{ {'pending':'待拉取','applied':'已同步','failed':'失败'}[s] }}</span>
+{%- endmacro %}
+{% macro ts(dt) -%}{% if dt %}<span class="ts" data-ts="{{ dt.isoformat() }}Z">{{ dt.strftime('%Y-%m-%d %H:%M:%S') }}</span>{% else %}<span class="muted">—</span>{% endif %}{%- endmacro %}

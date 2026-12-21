@@ -1,0 +1,15 @@
+{% import "_macros.html" as m %}
+<table>
+  <tr><th>#</th><th>状态</th><th>说明</th><th>快照</th><th>操作人</th><th>时间</th></tr>
+  {% for p in pushes %}
+  <tr>
+    <td><a href="/snapshots/{{ p.snapshot_id }}">{{ p.id }}</a></td>
+    <td>{{ m.push_status(p.status) }}</td>
+    <td class="muted">{{ p.snapshot.note if p.snapshot and p.snapshot.note else '' }}</td>
+    <td>{% if p.snapshot_id %}<a href="/snapshots/{{ p.snapshot_id }}">#{{ p.snapshot_id }}</a>{% else %}—{% endif %}</td>
+    <td>{{ p.requested_by }}</td>
+    <td>{{ m.ts(p.at) }}</td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">暂无历史版本</td></tr>
+  {% endfor %}
+</table>

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ view.client.name }} 已创建 · frp-ops{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>客户端 <code>{{ view.client.name }}</code> 已创建</h2>
+  <div class="banner banner-warn">token 与安装命令只显示这一次，请立即保存。token 泄露等于让出这台客户端的配置控制权。</div>
+  <h3>接入命令（在目标机器上以 root 执行）</h3>
+  <pre class="code" id="install-cmd">{{ install_cmd }}</pre>
+  <button class="btn btn-sm" data-copy="#install-cmd">复制</button>
+  {% if tls %}
+  <div class="banner banner-info">
+    控制台走 https。证书由公共 CA 签发（Let's Encrypt 等）时命令可直接执行；
+    自签 / 私有 CA 证书时，先在目标机器取回证书（只需一次，也可用其他可信渠道拷贝）：<br>
+    <pre class="code">mkdir -p /etc/frp-ops && curl -fsSLk {{ base }}/ca.crt -o /etc/frp-ops/ca.crt</pre>
+    然后在接入命令末尾追加 <code>--ca /etc/frp-ops/ca.crt</code>。
+  </div>
+  {% else %}
+  <div class="banner banner-warn">控制台当前是明文 http：安装命令与 token 在网络上是明文。建议在服务端配置证书（<code>install-server.sh --tls-cert/--tls-key</code> 或 <code>--self-signed</code>）后改用 https。</div>
+  {% endif %}
+  <h3>token（仅此一次）</h3>
+  <pre class="code">{{ token }}</pre>
+  <div class="muted">安装脚本会自动装 frpc v{{ view.client.frp_version }}（{{ view.client.os_arch }}）、写好 systemd 服务与 agent 定时器并开始拉取配置。目标机器需能访问本控制台与 frps {{ frps.addr if frps }}:{{ frps.port if frps }}。</div>
+  <div class="actions"><a class="btn btn-primary" href="/clients/{{ view.client.id }}">进入客户端详情</a></div>
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% import "_macros.html" as m %}
+<div class="card">
+  <h2>运行状态 <span class="muted small">（每 8 秒自动刷新）</span></h2>
+  <div class="grid2">
+    <table class="kv">
+      <tr><th>连接</th><td>{{ m.dim('conn', v.conn_state) }} <span class="muted small">{{ m.ts(v.client.last_seen) }}</span></td></tr>
+      <tr><th>配置</th><td>{{ m.dim('cfg', v.cfg_state) }} <span class="muted small">{{ v.cfg_detail }}</span></td></tr>
+      <tr><th>运行</th><td>{{ m.dim('run', v.run_state) }} <span class="muted small">{{ v.run_detail }}</span></td></tr>
+      <tr><th>期望配置哈希</th><td><code class="mono">{{ v.client.desired_hash or '—' }}</code></td></tr>
+      <tr><th>客户端应用哈希</th><td><code class="mono">{{ v.client.applied_hash or '—' }}</code></td></tr>
+      <tr><th>当前渲染哈希</th><td><code class="mono">{{ v.render.sha256 if v.render else '—' }}</code>{% if v.pending %} <span class="badge badge-dimpush">有改动未下发</span>{% endif %}</td></tr>
+    </table>
+    <table class="kv">
+{# agent_version is the frpc version the agent reported; a mismatch used to be visible only in state_detail #}
+      <tr><th>frpc 汇报版本</th><td>{{ v.client.agent_version or '—' }}{% if v.client.agent_version and v.client.agent_version != v.client.frp_version %} <span class="badge badge-warn">≠ 期望 {{ v.client.frp_version }}</span>{% endif %}</td></tr>
+      <tr><th>最近应用</th><td>{{ m.ts(v.client.last_applied_at) }}</td></tr>
+    </table>
+  </div>
+  {% if acks %}
+  <div class="small muted acks">最近回执：
+    <ul>
+      {%- for a in acks %}
+      <li>{{ m.ts(a.at) }} applied={{ a.applied_hash[:8] if a.applied_hash }}{% if a.error %} err={{ a.error[:60] }}{% endif %}</li>
+      {%- endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</div>
+
+{# the tunnel table carries the per-proxy runtime status (it used to be a second table here) #}
+{% include "clients/tunnels_card.html" %}

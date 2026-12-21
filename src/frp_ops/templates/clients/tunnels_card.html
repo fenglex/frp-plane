@@ -1,0 +1,61 @@
+{# One table per client: tunnel config + frpc runtime status side by side (the old separate proxy
+   table was a duplicate of name/type/local/remote). It is rendered inside the polled /panel fragment,
+   so the runtime column refreshes with the status card; frpc-reported proxies that have no tunnel row
+   are appended so nothing the client runs is hidden. #}
+<div class="card">
+  <div class="card-head"><h2>隧道（{{ v.tunnels|length }}）</h2>
+    <a class="btn btn-primary btn-sm" href="/clients/{{ v.client.id }}/tunnels/new">+ 新建隧道</a>
+  </div>
+  {% if v.tunnels or v.proxies %}
+  <table class="rowlist">
+    <tr><th>名称</th><th>类型</th><th>方向</th><th>本地</th><th>远端地址</th><th>开关</th><th>运行状态</th><th></th></tr>
+    {% for t in v.tunnels %}{% set ep = endpoints.get(t.id, '') if endpoints is defined else '' %}
+    {% set ps = v.proxies|selectattr('name', 'equalto', t.name)|selectattr('type', 'equalto', t.type)|list %}
+    <tr>
+      <td><code class="mono">{{ t.name }}</code>{% if t.notes %}<div class="muted small">{{ t.notes }}</div>{% endif %}</td>
+      <td>{{ t.type }}</td>
+      <td>{{ '访问端' if t.kind == 'visitor' else '代理' }}</td>
+      <td class="mono">{{ t.local_ip }}:{{ t.local_port if t.local_port else '—' }}</td>
+      <td class="mono">
+        {% if ep %}<code id="ep-{{ t.id }}">{{ ep }}</code>{% if t.kind == 'visitor' %}<div class="muted small">本地访问 {{ t.server_name }}</div>{% endif %}
+        {% elif t.type in ('tcp','udp') %}{{ t.remote_port }}
+        {% elif t.type in ('http','https') %}{{ t.custom_domains or t.subdomain }}
+        {% elif t.type == 'tcpmux' %}{{ t.custom_domains or t.subdomain }}
+        {% elif t.kind == 'visitor' %}→ {{ t.server_name }} @{{ t.bind_addr }}:{{ t.bind_port }}
+        {% else %}—{% endif %}
+      </td>
+      <td>{% if not t.enabled %}<span class="badge badge-off">停用</span>{% else %}<span class="badge badge-on">启用</span>{% endif %}</td>
+      <td class="rt-cell">
+        {% if ps %}
+          {% for p in ps %}<span class="badge {{ 'badge-ok' if p.status == 'running' else 'badge-failed' }}">{{ p.status }}</span>{% if p.err %}<div class="muted small">{{ p.err }}</div>{% endif %}{% endfor %}
+          {% if not t.enabled %}<div class="muted small">已停用，客户端仍在运行，下发后移除</div>{% endif %}
+        {% elif t.enabled %}<span class="badge badge-off">无状态</span>
+        {% else %}<span class="muted">—</span>{% endif %}
+      </td>
+      <td class="row-actions">
+        <a class="btn btn-sm" href="/tunnels/{{ t.id }}/edit">编辑</a>
+        <form method="post" action="/clients/{{ v.client.id }}/tunnels/{{ t.id }}/toggle" class="inline">
+          <input type="hidden" name="_csrf" value="{{ csrf }}">
+          <input type="hidden" name="enable" value="{{ '0' if t.enabled else '1' }}">
+          <button class="btn btn-sm" type="submit" data-confirm="{{ '停用隧道 ' + t.name + '？（下发后客户端会禁用它）' if t.enabled else '启用隧道 ' + t.name + '？（下发后生效）' }}">{{ '停用' if t.enabled else '启用' }}</button>
+        </form>
+        <form method="post" action="/clients/{{ v.client.id }}/tunnels/{{ t.id }}/delete" class="inline">
+          <input type="hidden" name="_csrf" value="{{ csrf }}">
+          <button class="btn btn-sm btn-danger" type="submit" data-confirm="删除隧道 {{ t.name }}？（下发后客户端将移除它）" data-note="1">删除</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    {% for p in v.proxies if not (v.tunnels|selectattr('name', 'equalto', p.name)|selectattr('type', 'equalto', p.type)|list) %}
+    <tr>
+      <td><code class="mono">{{ p.name }}</code></td><td>{{ p.type }}</td><td class="muted">—</td>
+      <td class="mono">{{ p.local_addr or '—' }}</td><td class="mono">{{ p.remote_addr or '—' }}</td>
+      <td class="muted">—</td>
+      <td class="rt-cell"><span class="badge {{ 'badge-ok' if p.status == 'running' else 'badge-failed' }}">{{ p.status }}</span>{% if p.err %}<div class="muted small">{{ p.err }}</div>{% endif %}<div class="muted small">客户端正在运行，但不在当前配置中</div></td>
+      <td></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% if not v.proxies %}<p class="muted small">还没有 frpc 上报的运行状态（可能尚未接入或刚启动）。</p>{% endif %}
+  {% else %}<p class="muted">还没有隧道，点右上角新建。</p>{% endif %}
+</div>

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}frp-ops{% endblock %}</title>
+<link rel="stylesheet" href="/static/app.css?v=19">
+</head>
+<body data-csrf="{{ csrf }}">
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a class="brand" href="/clients">frp-ops</a>
+    {% if user %}
+    <nav>
+      <a href="/clients" class="{{ 'on' if active == 'clients' }}">客户端</a>
+      <a href="/snapshots" class="{{ 'on' if active == 'snapshots' }}">快照</a>
+      <a href="/settings" class="{{ 'on' if active == 'settings' }}">设置</a>
+    </nav>
+    <div class="topbar-user">
+      <span class="muted">{{ user.username }}</span>
+      <form method="post" action="/logout" class="inline"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn btn-ghost btn-sm" type="submit">登出</button></form>
+    </div>
+    {% endif %}
+  </div>
+</header>
+<main class="wrap">
+  {% if flash %}<div class="banner banner-{{ flash[1] }}">{{ flash[0] }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="wrap foot muted">frp-ops {{ version or '' }}{% if frps and frps.version %} · frps v{{ frps.version }}{% endif %} · 文件即真相 · 控制面仅下发与核对，不参与流量转发</footer>
+<script src="/static/app.js?v=13" defer></script>
+</body>
+</html>

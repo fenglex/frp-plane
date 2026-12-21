@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}快照 #{{ snap.id }} · frp-ops{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>快照 #{{ snap.id }} <span class="muted">· {{ client.name }}</span></h2>
+  <table class="kv">
+    <tr><th>创建时间</th><td>{{ m.ts(snap.created_at) }} · 操作人 {{ snap.created_by }}</td></tr>
+    <tr><th>说明</th><td>{{ snap.note or '—' }}</td></tr>
+    <tr><th>配置哈希</th><td><code class="mono">{{ snap.sha256 }}</code></td></tr>
+    <tr><th>冷配置哈希</th><td><code class="mono">{{ snap.cold_hash or '—' }}</code>{% if snap.restart_required %} <span class="badge badge-warn">需重启</span>{% endif %}</td></tr>
+    <tr><th>隧道数</th><td>{{ snap.defs_json | length }}</td></tr>
+  </table>
+  
+  <form method="post" action="/clients/{{ snap.client_id }}/rollback" class="inline-row" style="margin-top:8px">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="snapshot_id" value="{{ snap.id }}">
+    <input name="note" placeholder="备注（可选）">
+    <button class="btn btn-danger" type="submit" data-confirm="回滚 {{ client.name }} 到快照 #{{ snap.id }}？会恢复当时的隧道定义并重新下发。">回滚到此版本</button>
+  </form>
+</div>
+<div class="card">
+  <h2>完整 frpc.toml</h2>
+  <pre class="code">{{ snap.config_text }}</pre>
+</div>
+{% endblock %}

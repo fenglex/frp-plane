@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ v.client.name }} · frp-ops{% endblock %}
+{% block content %}
+{# status badges live in the panel only: it is inside the 8s live-refresh region, the title is not #}
+<div class="page-head">
+  <h2>{{ v.client.name }} <span class="muted">· {{ v.client.grp }} · frpc v{{ v.client.frp_version }}/{{ v.client.os_arch }}</span></h2>
+  <div class="actions">
+    
+    <form method="post" action="/clients/{{ v.client.id }}/push" class="inline">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <button class="btn btn-primary" type="submit" data-confirm="确认向 {{ v.client.name }} 下发最新配置？">下发配置</button>
+    </form>
+    <form method="post" action="/clients/{{ v.client.id }}/verify" class="inline">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <button class="btn" type="submit" data-confirm="对当前期望配置做一次校验（不改动任何状态）？">校验</button>
+    </form>
+    <a class="btn" href="/clients/{{ v.client.id }}/edit">编辑</a>
+    <form method="post" action="/clients/{{ v.client.id }}/delete" class="inline">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <button class="btn btn-danger" type="submit" data-confirm="彻底删除客户端 {{ v.client.name }} 及其隧道、快照与下发记录？此操作不可恢复。" data-note="1">删除</button>
+  </div>
+</div>
+
+{# everything that must stay fresh (status card + tunnel runtime column) lives inside the polled host;
+   panel.html is the fragment both this page and the 8s poll render #}
+<div id="live" {% if user %}data-poll="/clients/{{ v.client.id }}/panel" data-interval="8000"{% endif %}>
+{% include "clients/panel.html" %}
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>历史版本</h2></div>
+  {% include "clients/history_table.html" %}
+</div>
+{% endblock %}
