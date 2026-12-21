@@ -390,8 +390,7 @@ async def client_edit_submit(request: Request, client_id: int, user: User = Depe
 async def client_delete_submit(request: Request, client_id: int, user: User = Depends(require_operator)):
     form = await _form(request)
     name = service.client_get(client_id).name
-    if not str(form.get("note", "")).strip():
-        return _redirect("请填写操作原因后再执行删除", "error", f"/clients/{client_id}", request)
+    # 原因说明可选：填写了会记入快照/推送审计，不填也允许删除
 
     def call():
         return service.client_delete(user.username, client_id)

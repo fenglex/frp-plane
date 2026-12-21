@@ -163,8 +163,8 @@ def test_anonymous_redirects_to_login(ui):
     assert r.status_code in (302, 303) and r.headers["location"].startswith("/login")
 
 
-def test_delete_requires_note(ui, admin):
-    """删除类操作必须填写原因：服务端兜底，无 note 一律拒绝。"""
+def test_client_delete_note_optional(ui, admin):
+    """客户端删除的原因说明可选：无 note 也允许删除；隧道删除仍必须填原因。"""
     from frp_plane.app import service
     from frp_plane.app.service import ServiceError
     username, password = admin
@@ -172,17 +172,41 @@ def test_delete_requires_note(ui, admin):
     frps = service.frps_create(username, name="hw", addr="1.2.3.4", port=7000, token="t")
     c, _ = service.client_create(username, name="node1", frps_id=frps.id, frp_version="0.72.1")
     csrf = _csrf(ui.get(f"/clients/{c.id}").text)
-    # 无 note → 拒绝且客户端仍在
+    # 无 note → 直接删除成功
     r = ui.post(f"/clients/{c.id}/delete", data={"_csrf": csrf}, follow_redirects=True)
-    assert "请填写操作原因" in r.text
-    assert service.client_get(c.id).name == "node1"
-    # 空白 note 同样拒绝
-    r = ui.post(f"/clients/{c.id}/delete", data={"_csrf": csrf, "note": "   "}, follow_redirects=True)
-    assert "请填写操作原因" in r.text
-    # 带 note → 删除成功
-    r = ui.post(f"/clients/{c.id}/delete", data={"_csrf": csrf, "note": "测试清理"}, follow_redirects=True)
     assert "已删除" in r.text
     with pytest.raises(ServiceError):
+        service.client_get(c.id)
+    # 隧道删除仍必填：无 note 拒绝
+    c2, _ = service.client_create(username, name="node2", frps_id=frps.id, frp_version="0.72.1")
+    t = service.tunnel_create(username, c2.id, name="web", type="tcp", local_ip="127.0.0.1", local_port=80, remote_port=8080)
+    csrf2 = _csrf(ui.get(f"/clients/{c2.id}").text)
+    r = ui.post(f"/clients/{c2.id}/tunnels/{t.id}/delete", data={"_csrf": csrf2}, follow_redirects=True)
+    assert "请填写操作原因" in r.text
+    assert service.tunnel_get(t.id).name == "web"
+    # 带 note → 删除成功
+    r = ui.post(f"/clients/{c2.id}/tunnels/{t.id}/delete", data={"_csrf": csrf2, "note": "测试清理"}, follow_redirects=True)
+    assert "隧道已删除" in r.text
+
+
+def test_client_delete_with_fk_history(env, ui, admin):
+    """有推送/快照历史的客户端也能删除（push.snapshot_id 外键先解除引用）。"""
+    from frp_plane.app import service
+    username, password = admin
+    frps = service.frps_create(username, name="hw", addr="1.2.3.4", port=7000, token="t")
+    c, _ = service.client_create(username, name="node1", frps_id=frps.id, frp_version="0.72.1")
+    service.tunnel_create(username, c.id, name="ssh", type="tcp", local_ip="127.0.0.1", local_port=22, remote_port=16022)
+    settings = service.load_settings()
+    # 制造两版快照+推送历史（push.snapshot_id 引用 snapshot.id）
+    service.tunnel_create(username, c.id, name="web", type="tcp", local_ip="127.0.0.1", local_port=80, remote_port=8080)
+    service.push_publish(settings, username, c.id, note="v1")
+    web_id = [t.id for t in service.tunnel_list(c.id) if t.name == "web"][0]
+    service.tunnel_update(username, web_id, enabled=False)
+    service.push_publish(settings, username, c.id, note="v2")
+    assert service.push_list(c.id), "前置条件：应有推送历史"
+    # 删除不应抛 IntegrityError
+    service.client_delete(username, c.id)
+    with pytest.raises(service.ServiceError):
         service.client_get(c.id)
 
 

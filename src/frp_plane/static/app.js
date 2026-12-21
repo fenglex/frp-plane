@@ -16,7 +16,8 @@
   function scanTs(root) { (root || document).querySelectorAll('.ts[data-ts]').forEach(renderTs); }
 
   // ---- 2. confirm dialog for dangerous actions (data-confirm / data-note / optional reason)
-  // 原因说明必填时用原生 required 校验拦截（浏览器气泡提示），服务端也强制校验。
+  // 原因说明：data-note=1 时必填（原生 required 拦截，服务端也强制校验）；
+  // 否则可选填写，填了会随表单提交记入审计日志。
   var dlg = null;
   function ensureDialog() {
     if (dlg) return dlg;
@@ -24,7 +25,7 @@
     dlg.innerHTML =
       '<form method=dialog><div class="dlg-head">请确认</div>' +
       '<div class="dlg-msg"></div>' +
-      '<div class="dlg-note" hidden><label>原因说明（必填，会记入审计日志）<textarea rows="2" required></textarea></label></div>' +
+      '<div class="dlg-note" hidden><label>原因说明（会记入审计日志）<textarea rows="2"></textarea></label></div>' +
       '<div class="dlg-actions"><button class="btn" value=cancel formnovalidate>取消</button>' +
       '<button class="btn btn-primary" value=ok>确认执行</button></div></form>';
     document.body.appendChild(dlg);
@@ -56,9 +57,10 @@
         ev.preventDefault();
         var d = ensureDialog();
         d.querySelector('.dlg-msg').textContent = trigger.getAttribute('data-confirm') || '确认执行该操作？';
-        var needNote = trigger.getAttribute('data-note') === '1';
+        var noteMode = trigger.getAttribute('data-note') || '';
+        var needNote = noteMode === '1';
         var noteWrap = d.querySelector('.dlg-note');
-        noteWrap.hidden = !needNote;
+        noteWrap.hidden = !(needNote || noteMode === 'optional');
         noteWrap.querySelector('textarea').required = needNote;
         noteWrap.querySelector('textarea').value = '';
         var okBtn = d.querySelector('[value=ok]');

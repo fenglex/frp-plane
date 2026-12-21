@@ -18,7 +18,7 @@
     <a class="btn" href="/clients/{{ v.client.id }}/edit">编辑</a>
     <form method="post" action="/clients/{{ v.client.id }}/delete" class="inline">
       <input type="hidden" name="_csrf" value="{{ csrf }}">
-      <button class="btn btn-danger" type="submit" data-confirm="彻底删除客户端 {{ v.client.name }} 及其隧道、快照与下发记录？此操作不可恢复。" data-note="1">删除</button>
+      <button class="btn btn-danger" type="submit" data-confirm="彻底删除客户端 {{ v.client.name }} 及其隧道、快照与下发记录？此操作不可恢复。原因说明可选。" data-note="optional">删除</button>
     </form>
   </div>
 </div>

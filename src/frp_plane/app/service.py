@@ -11,6 +11,7 @@ import ipaddress
 import json
 import os
 import re
+import shutil
 import time
 import tomllib
 from pathlib import Path
@@ -319,13 +320,23 @@ def client_delete(actor: str, id_or_name) -> None:
     with write_lock, session_scope() as db:
         row = _get_client(db, id_or_name)
         n_t = db.scalar(select(func.count(Tunnel.id)).where(Tunnel.client_id == row.id)) or 0
+        # detach pushes pointing at this client's snapshots first: push.snapshot_id is an FK
+        # to snapshot.id, deleting snapshots without this fails with FOREIGN KEY constraint
+        snap_ids = select(Snapshot.id).where(Snapshot.client_id == row.id)
+        db.execute(update(Push).where(Push.snapshot_id.in_(snap_ids)).values(snapshot_id=None))
         db.execute(delete(Ack).where(Ack.client_id == row.id))
         db.execute(delete(Snapshot).where(Snapshot.client_id == row.id))
         db.execute(delete(Push).where(Push.client_id == row.id))
         for t in row.tunnels:
             db.delete(t)
         db.flush()
+        name = row.name
         db.delete(row)
+    # remove this client's on-disk snapshot files (best effort, after commit)
+    try:
+        shutil.rmtree(Path(load_settings().snaps_dir) / name, ignore_errors=True)
+    except Exception:
+        pass
 
 
 # ====================================================================== tunnels
