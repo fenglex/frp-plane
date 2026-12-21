@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "frp-ops"
+name = "frp-plane"
 version = "1.0.0"
 description = "Sidecar control plane for frp: centrally manage frpc configs, verify, publish, rollback — with a web UI and one-click deploy."
 readme = "README.md"
@@ -23,13 +23,13 @@ dependencies = [
 dev = ["pytest>=8"]
 
 [project.scripts]
-frp-ops = "frp_ops.cli:main"
+frp-plane = "frp_plane.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-frp_ops = ["templates/**/*.html", "static/*", "deploy/*"]
+frp_plane = ["templates/**/*.html", "static/*", "deploy/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

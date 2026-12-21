@@ -25,8 +25,8 @@ def admin(env):
     so the other tests can log in with a known password."""
     from sqlalchemy import select
 
-    from frp_ops.app import service
-    from frp_ops.app.models import User
+    from frp_plane.app import service
+    from frp_plane.app.models import User
 
     res = service.bootstrap(env)
     assert res, "bootstrap should create the first admin"
@@ -40,7 +40,7 @@ def admin(env):
 
 @pytest.fixture()
 def ui(env, admin):
-    from frp_ops.main import create_app
+    from frp_plane.main import create_app
 
     app = create_app(init_db=False)
     with TestClient(app) as tc:
@@ -61,10 +61,10 @@ def test_bootstrap_creates_admin(env, admin):
 def test_first_login_forces_password_change(env):
     """Random initial password + must_change_pwd: the first login can only reach /settings until
     the password is changed (with the current one), after which other sessions are gone."""
-    from frp_ops.app.service import bootstrap
+    from frp_plane.app.service import bootstrap
 
     username, initial = bootstrap(env)
-    from frp_ops.main import create_app
+    from frp_plane.main import create_app
 
     app = create_app(init_db=False)
     with TestClient(app) as tc:
@@ -113,13 +113,13 @@ def test_csrf_required_on_post(ui, admin):
 
 def test_tunnel_form_has_type_docs(env, ui, admin):
     """每种 kind/type 组合都在表单页里有配置说明文档。"""
-    from frp_ops.app import service
+    from frp_plane.app import service
     username, password = admin
     _login(ui, username, password)
     frps = service.frps_create(username, name="hw", addr="1.2.3.4", port=7000, token="t")
     c, _ = service.client_create(username, name="node1", frps_id=frps.id, frp_version="0.72.1")
     html = ui.get(f"/clients/{c.id}/tunnels/new").text
-    from frp_ops.app.typedocs import DOCS, ordered
+    from frp_plane.app.typedocs import DOCS, ordered
 
     assert html.count('data-for="') == len(DOCS) + 1  # +1 for the common-notes block
     for key, doc in ordered():
@@ -129,7 +129,7 @@ def test_tunnel_form_has_type_docs(env, ui, admin):
 
 def test_frps_version_in_footer_only(env, ui, admin):
     """单 frps：版本显示在页脚，客户端列表不再出现 frps 列，/frps 页面已移除。"""
-    from frp_ops.app import service
+    from frp_plane.app import service
     username, password = admin
     frps = service.single_frps(env)
     service.frps_update(username, frps.id, addr="203.0.113.9", port=443, version="0.72.1")
@@ -146,7 +146,7 @@ def test_frps_version_in_footer_only(env, ui, admin):
 
 
 def test_snapshot_filter_and_detail_has_no_rollback(env, ui, admin):
-    from frp_ops.app import service
+    from frp_plane.app import service
     username, password = admin
     client, _ = service.client_create(username, name="web1", frps_id=service.single_frps(env).id, frp_version="0.72.1")
     _login(ui, username, password)
@@ -165,8 +165,8 @@ def test_anonymous_redirects_to_login(ui):
 
 def test_delete_requires_note(ui, admin):
     """删除类操作必须填写原因：服务端兜底，无 note 一律拒绝。"""
-    from frp_ops.app import service
-    from frp_ops.app.service import ServiceError
+    from frp_plane.app import service
+    from frp_plane.app.service import ServiceError
     username, password = admin
     _login(ui, username, password)
     frps = service.frps_create(username, name="hw", addr="1.2.3.4", port=7000, token="t")
@@ -206,7 +206,7 @@ def _form_of(html: str, action_suffix: str) -> dict:
 
 def test_client_edit_redirects_and_never_leaks_secrets(env, ui, admin):
     """保存客户端后必须 303 回详情页；曾因 `_svc() or redirect` 把 ORM 行当响应体，整行 JSON（含 admin_password / token_hash）打到页面。"""
-    from frp_ops.app import service
+    from frp_plane.app import service
     username, password = admin
     c, _ = service.client_create(username, name="node1", frps_id=service.single_frps(env).id, frp_version="0.72.1")
     service.client_update(username, c.id, admin_password="S3cretPass")
@@ -224,7 +224,7 @@ def test_client_edit_redirects_and_never_leaks_secrets(env, ui, admin):
 
 def test_tunnel_write_handlers_all_redirect(env, ui, admin):
     """隧道创建/编辑/删除/启停：成功一律 303，且响应体不含 ORM 序列化痕迹。"""
-    from frp_ops.app import service
+    from frp_plane.app import service
     username, password = admin
     c, _ = service.client_create(username, name="node1", frps_id=service.single_frps(env).id, frp_version="0.72.1")
     _login(ui, username, password)
@@ -251,7 +251,7 @@ def test_tunnel_write_handlers_all_redirect(env, ui, admin):
 
 
 def test_client_delete_redirects(env, ui, admin):
-    from frp_ops.app import service
+    from frp_plane.app import service
     username, password = admin
     c, _ = service.client_create(username, name="node1", frps_id=service.single_frps(env).id, frp_version="0.72.1")
     _login(ui, username, password)
@@ -264,7 +264,7 @@ def test_client_delete_redirects(env, ui, admin):
 
 def test_client_edit_validation_error_rerenders_form(env, ui, admin):
     """ServiceError 仍回到编辑页并提示错误，而不是 500。"""
-    from frp_ops.app import service
+    from frp_plane.app import service
     username, password = admin
     c, _ = service.client_create(username, name="node1", frps_id=service.single_frps(env).id, frp_version="0.72.1")
     other, _ = service.client_create(username, name="node2", frps_id=service.single_frps(env).id, frp_version="0.72.1")
@@ -281,8 +281,8 @@ def test_client_edit_validation_error_rerenders_form(env, ui, admin):
 
 def test_session_expiry_redirects_with_hint_and_no_store(ui, admin):
     """会话过期：页面守卫跳 /login?expired=1（登录页给出提示），HTML 页面 Cache-Control: no-store。"""
-    from frp_ops.app import db as _db
-    from frp_ops.app.models import Session as DbSession, utcnow
+    from frp_plane.app import db as _db
+    from frp_plane.app.models import Session as DbSession, utcnow
     username, password = admin
     _login(ui, username, password)
     r = ui.get("/clients")
@@ -374,8 +374,8 @@ def test_tunnel_table_merges_runtime_status_and_is_polled(ui, admin, setup):
     pauses while a confirm dialog is open: the dialog holds a reference to a form inside the host."""
     import json
 
-    from frp_ops.app import service
-    from frp_ops.settings import load_settings
+    from frp_plane.app import service
+    from frp_plane.settings import load_settings
 
     service, client, _ = setup
     s = load_settings()
@@ -426,8 +426,8 @@ def test_settings_page_single_column_with_server_form_and_password_dialog(ui, ad
 
 def test_panel_shows_only_latest_three_acks(ui, admin):
     """轮询面板的「最近回执」只展示最新 3 条（旧的留在 DB/详情里，不在页面上铺开）。"""
-    from frp_ops.app import db as _db, service
-    from frp_ops.app.models import Ack
+    from frp_plane.app import db as _db, service
+    from frp_plane.app.models import Ack
 
     username, password = admin
     _login(ui, username, password)
@@ -447,8 +447,8 @@ def test_panel_shows_only_latest_three_acks(ui, admin):
 def test_detail_history_lists_latest_six_versions(ui, admin, env):
     """The history card is called 历史版本, lists the latest six publishes only, and shows each
     version's change note (it lives on the snapshot, not on the push)."""
-    from frp_ops.app import db as _db, service
-    from frp_ops.app.models import Push, Snapshot
+    from frp_plane.app import db as _db, service
+    from frp_plane.app.models import Push, Snapshot
 
     username, password = admin
     c, _ = service.client_create(username, name="node1", frps_id=service.single_frps().id, frp_version="0.72.1")
@@ -481,8 +481,8 @@ def test_session_expiry_in_browser_redirects_to_login(ui, admin):
 def test_status_dimensions_in_pages_and_filters(ui, admin, env):
     """List and detail show conn/cfg/run badges instead of one mixed state; filters are
     per dimension; legacy ?state= links still resolve."""
-    from frp_ops.app import service
-    from frp_ops.settings import load_settings
+    from frp_plane.app import service
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     frps = service.single_frps(s)

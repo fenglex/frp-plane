@@ -6,7 +6,7 @@ import tarfile
 
 import pytest
 
-from frp_ops.app.frpbin import FrpError, archive_name, import_archive, list_cached
+from frp_plane.app.frpbin import FrpError, archive_name, import_archive, list_cached
 
 
 def _fake_tar(version: str, os_arch: str = "linux_amd64") -> io.BytesIO:
@@ -45,7 +45,7 @@ def test_import_rejects_unrecognisable_name(env):
 
 
 def test_verify_text_missing_binary(env):
-    from frp_ops.app.validate import verify_text
+    from frp_plane.app.validate import verify_text
 
     res = verify_text(env, "9.9.9", "serverAddr = 'x'\n", "c1")
     assert res.ok is False and "未缓存" in res.output      # not installed -> fail loudly, no crash
@@ -53,7 +53,7 @@ def test_verify_text_missing_binary(env):
 
 def test_verify_text_runs_imported_binary(env):
     """A valid TOML config passes verify with the imported (fake, exit-0) frpc."""
-    from frp_ops.app.validate import verify_text
+    from frp_plane.app.validate import verify_text
 
     path = env.data_dir / "frp_0.72.1_linux_amd64.tar.gz"
     path.write_bytes(_fake_tar("0.72.1").read())

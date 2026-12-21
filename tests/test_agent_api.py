@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture()
 def client(setup):
-    from frp_ops.main import create_app
+    from frp_plane.main import create_app
 
     service, row, token = setup
     app = create_app(init_db=False)
@@ -44,7 +44,7 @@ def test_info_env_format(client):
 
 def test_desired_and_etag_304(client):
     tc, service, row, token = client
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     out = service.push_publish(s, "t", row.id)
@@ -59,9 +59,9 @@ def test_desired_and_etag_304(client):
 
 def test_desired_before_any_config_renders_cold_only(env):
     """No tunnels yet -> still a valid config (cold section, no proxies array)."""
-    from frp_ops.app import service
-    from frp_ops.main import create_app
-    from frp_ops.settings import load_settings
+    from frp_plane.app import service
+    from frp_plane.main import create_app
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     frps = service.frps_create("t", "l", "127.0.0.1", 17000, "tk")
@@ -78,7 +78,7 @@ def test_desired_before_any_config_renders_cold_only(env):
 
 def test_report_marks_state_and_push_applied(client):
     tc, service, row, token = client
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     out = service.push_publish(s, "t", row.id)

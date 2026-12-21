@@ -18,7 +18,7 @@ CSRF_RE = re.compile(r'name="_csrf" value="([^"]+)"')
 @pytest.fixture(autouse=True)
 def _fast_throttle(monkeypatch):
     """No penalty sleeps in tests; fresh throttle state per test."""
-    from frp_ops.web import pages
+    from frp_plane.web import pages
 
     monkeypatch.setattr(pages._THROTTLE, "delay", lambda: 0.0)
     pages._THROTTLE._fails.clear()
@@ -32,7 +32,7 @@ def _fast_throttle(monkeypatch):
 
 @pytest.fixture()
 def ui(env, admin):
-    from frp_ops.main import create_app
+    from frp_plane.main import create_app
 
     app = create_app(init_db=False)
     with TestClient(app) as tc:
@@ -89,7 +89,7 @@ def test_login_throttle_is_per_ip_and_never_locks_the_account(ui, admin, monkeyp
 
 def test_login_throttle_memory_is_bounded(ui, admin, monkeypatch):
     monkeypatch.setenv("FRP_OPS_TRUST_PROXY", "1")
-    from frp_ops.web import pages
+    from frp_plane.web import pages
 
     throttle = pages._THROTTLE
     throttle.MAX_IPS = 50
@@ -131,7 +131,7 @@ def test_token_rotate_shows_once_and_invalidates_old(ui, admin, setup):
 
 # ------------------------------------------------------------------ M5 password change hygiene
 def test_password_change_logs_out_other_sessions(ui, admin, env):
-    from frp_ops.main import create_app
+    from frp_plane.main import create_app
 
     _login(ui, *admin)
     other = TestClient(ui.app)
@@ -149,8 +149,8 @@ def test_password_change_logs_out_other_sessions(ui, admin, env):
 
 
 def test_cli_passwd_resets_without_current_password(env, admin):
-    from frp_ops.app import service
-    from frp_ops.app.models import User
+    from frp_plane.app import service
+    from frp_plane.app.models import User
     from sqlalchemy import select
 
     with service.session_scope() as s:
@@ -173,7 +173,7 @@ def test_security_headers_and_no_version_leak(ui):
 
 
 def test_hsts_only_over_https(env, admin):
-    from frp_ops.main import create_app
+    from frp_plane.main import create_app
 
     app = create_app(init_db=False)
     with TestClient(app, base_url="https://console.example") as tc:
@@ -186,7 +186,7 @@ def test_api_errors_do_not_leak_internals(ui, admin, setup, monkeypatch):
     _login(ui, *admin)
 
     def boom(*a, **k):
-        raise RuntimeError("sqlite3.OperationalError: /var/lib/frp-ops/console.db is locked")
+        raise RuntimeError("sqlite3.OperationalError: /var/lib/frp-plane/console.db is locked")
 
     monkeypatch.setattr(service, "client_count", boom)
     r = TestClient(ui.app).get("/api/v1/healthz")                        # anonymous probe
@@ -200,8 +200,8 @@ def test_api_errors_do_not_leak_internals(ui, admin, setup, monkeypatch):
 
 # ------------------------------------------------------------------ H1 TLS helpers
 def test_ca_cert_endpoint_and_https_base(monkeypatch, tmp_path, env, admin):
-    from frp_ops.app import service
-    from frp_ops.main import create_app
+    from frp_plane.app import service
+    from frp_plane.main import create_app
 
     app = create_app(init_db=False)
     with TestClient(app) as tc:
@@ -224,7 +224,7 @@ def test_ca_cert_endpoint_and_https_base(monkeypatch, tmp_path, env, admin):
 
 
 def test_console_base_never_downgrades_to_http(env):
-    from frp_ops.app import service
+    from frp_plane.app import service
 
     class R:  # minimal request stand-in: behind a TLS-terminating proxy the app still sees http
         headers = {"host": "console.example:8443"}
@@ -245,7 +245,7 @@ def test_console_base_never_downgrades_to_http(env):
 # ------------------------------------------------------------------ L1 public address config
 def test_public_addr_env_overrides_and_settings_form(ui, admin, setup, monkeypatch):
     service, client, _ = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     monkeypatch.setenv("FRP_OPS_PUBLIC_ADDR", "frps.example.com")
     _login(ui, *admin)
@@ -265,7 +265,7 @@ def test_public_addr_env_overrides_and_settings_form(ui, admin, setup, monkeypat
 
 
 def test_public_ip_detection_only_over_https(monkeypatch):
-    from frp_ops.app import service
+    from frp_plane.app import service
 
     seen = []
 
@@ -283,7 +283,7 @@ def test_public_ip_detection_only_over_https(monkeypatch):
 
 # ------------------------------------------------------------------ L4 scrypt bounds
 def test_verify_password_rejects_absurd_parameters():
-    from frp_ops.app import auth
+    from frp_plane.app import auth
 
     h = auth.hash_password("right")
     assert auth.verify_password("right", h) and not auth.verify_password("wrong", h)
@@ -296,7 +296,7 @@ def test_verify_password_rejects_absurd_parameters():
 
 # ------------------------------------------------------------------ L2 installer: strict env parsing
 def _env_load_function() -> str:
-    src = (Path(__file__).resolve().parents[1] / "src/frp_ops/deploy/install-client.sh").read_text()
+    src = (Path(__file__).resolve().parents[1] / "src/frp_plane/deploy/install-client.sh").read_text()
     m = re.search(r"^env_load\(\) \{.*?^\}", src, re.S | re.M)
     assert m, "env_load() not found in install-client.sh"
     return m.group(0)
@@ -320,14 +320,14 @@ def test_install_client_env_load_rejects_shell_metacharacters():
 
 
 def test_deploy_scripts_parse():
-    dep = Path(__file__).resolve().parents[1] / "src/frp_ops/deploy"
+    dep = Path(__file__).resolve().parents[1] / "src/frp_plane/deploy"
     for name in ("install-client.sh", "install-server.sh"):
         r = subprocess.run(["bash", "-n", str(dep / name)], capture_output=True, text=True)
         assert r.returncode == 0, (name, r.stderr)
 
 
 def _embedded_script(name: str, tag: str) -> str:
-    src = (Path(__file__).resolve().parents[1] / "src/frp_ops/deploy/install-client.sh").read_text()
+    src = (Path(__file__).resolve().parents[1] / "src/frp_plane/deploy/install-client.sh").read_text()
     m = re.search(rf'cat > "\$LIB_DIR/{name}" <<\'{tag}\'\n(.*?)\n{tag}\n', src, re.S)
     assert m, f"{name} heredoc not found"
     return m.group(1)
@@ -349,21 +349,21 @@ def test_agent_sh_is_init_agnostic():
 
 def test_install_client_supports_procd():
     """OpenWrt/iStoreOS: installer detects init and installs procd init scripts + cron poll."""
-    src = (Path(__file__).resolve().parents[1] / "src/frp_ops/deploy/install-client.sh").read_text()
+    src = (Path(__file__).resolve().parents[1] / "src/frp_plane/deploy/install-client.sh").read_text()
     assert 'INIT=procd' in src and 'command -v systemctl' in src
     assert '/etc/init.d/frpc-' in src and 'procd_open_instance' in src
     assert '/etc/crontabs/root' in src
 
 
 def test_install_client_sha_check_is_fail_closed():
-    src = (Path(__file__).resolve().parents[1] / "src/frp_ops/deploy/install-client.sh").read_text()
+    src = (Path(__file__).resolve().parents[1] / "src/frp_plane/deploy/install-client.sh").read_text()
     assert "控制台未返回有效的 sha256 校验和，拒绝安装" in src
     assert re.search(r'\[\[ "\$EXPECT_SHA" =~ \^\(\[0-9a-f\]\{64\}\)\$ \]\] \|\| die', src)
 
 
 def test_no_inline_scripts_in_templates():
     """CSP is script-src 'self': no inline event handlers may creep back in."""
-    tdir = Path(__file__).resolve().parents[1] / "src/frp_ops/templates"
+    tdir = Path(__file__).resolve().parents[1] / "src/frp_plane/templates"
     for p in tdir.rglob("*.html"):
         s = p.read_text()
         assert not re.search(r"\son[a-z]+\s*=", s), p
@@ -375,14 +375,14 @@ def test_login_handler_is_sync_to_avoid_event_loop_dos():
     Sync route => FastAPI runs it in the threadpool; CPU/penalty sleeps no longer stall others."""
     import inspect
 
-    from frp_ops.web import pages
+    from frp_plane.web import pages
 
     assert not inspect.iscoroutinefunction(pages.login_submit)
 
 
 def test_default_listen_host_is_loopback(monkeypatch):
     """Secure default: serve binds 127.0.0.1 unless explicitly overridden."""
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     monkeypatch.delenv("FRP_OPS_LISTEN_HOST", raising=False)
     monkeypatch.delenv("FRP_OPS_LISTEN_PORT", raising=False)
@@ -393,7 +393,7 @@ def test_default_listen_host_is_loopback(monkeypatch):
     s = load_settings()
     assert s.listen_host == "0.0.0.0" and s.listen_port == 18001
     # install-server.sh defaults to loopback too
-    src = (Path(__file__).resolve().parents[1] / "src/frp_ops/deploy/install-server.sh").read_text()
+    src = (Path(__file__).resolve().parents[1] / "src/frp_plane/deploy/install-server.sh").read_text()
     assert 'HOST="${HOST:-127.0.0.1}"' in src
     assert 'HOST="${HOST:-0.0.0.0}"' not in src
 
@@ -402,7 +402,7 @@ def test_local_cli_runs_without_password(setup, monkeypatch):
     """Local CLI uses the implicit `cli` actor: no login/password prompt for reads or writes."""
     from typer.testing import CliRunner
 
-    from frp_ops import cli
+    from frp_plane import cli
 
     service, client, _ = setup
     assert cli._actor() == "cli"
@@ -416,13 +416,13 @@ def test_local_cli_runs_without_password(setup, monkeypatch):
 
 def test_frps_default_port_is_8443(env, monkeypatch):
     """默认 serverPort（frps bindPort）为 8443；安装脚本默认值同步。"""
-    from frp_ops.app import service
-    from frp_ops.settings import load_settings
+    from frp_plane.app import service
+    from frp_plane.settings import load_settings
 
     monkeypatch.delenv("FRP_OPS_FRPS_PORT", raising=False)
     frps = service.single_frps(load_settings())
     assert frps.port == 8443
-    src = (Path(__file__).resolve().parents[1] / "src/frp_ops/deploy/install-server.sh").read_text()
+    src = (Path(__file__).resolve().parents[1] / "src/frp_plane/deploy/install-server.sh").read_text()
     assert 'FRPS_PORT="${FRPS_PORT:-8443}"' in src
 
 
@@ -430,9 +430,9 @@ def test_frps_port_env_seeds_once_and_cli_update_persists(env, monkeypatch):
     """FRP_OPS_FRPS_PORT 只初始化新记录；本机 CLI `frps set --port` 修改后持久生效，不会被旧 env 打回。"""
     from typer.testing import CliRunner
 
-    from frp_ops import cli
-    from frp_ops.app import service
-    from frp_ops.settings import load_settings
+    from frp_plane import cli
+    from frp_plane.app import service
+    from frp_plane.settings import load_settings
 
     monkeypatch.setenv("FRP_OPS_FRPS_PORT", "18443")
     frps = service.single_frps(load_settings())
@@ -450,7 +450,7 @@ def test_frps_port_env_seeds_once_and_cli_update_persists(env, monkeypatch):
 def test_authenticated_web_settings_can_change_frps_port(ui, admin, setup):
     """Web panel writes are back: authenticated operator can edit serverPort; invalid value is rejected."""
     service, _client, _ = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     _login(ui, *admin)
     html = ui.get("/settings").text

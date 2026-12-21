@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}设置 · frp-plane{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>设置</h2>
+</div>
+
+{# ------------------------------------------------ 1. 服务端 frps：公网地址（「远端地址」列据此生成） #}
+<div class="card">
+  <div class="card-head">
+    <h2>服务端 frps</h2>
+    <span class="muted small">隧道列表的「远端地址」按这里的公网地址生成</span>
+  </div>
+  <table class="kv">
+    <tr><th>frps 连接地址</th><td><span class="mono">{{ frps.addr }}:{{ frps.port }}</span> <span class="muted small">（地址/token 来自 console.env；端口默认 8443，可在下方修改并持久生效）</span></td></tr>
+    <tr><th>当前公网地址</th><td><span class="mono">{{ pub_host or '—' }}</span> <span class="muted small">{{ pub_source }}</span></td></tr>
+    <tr><th>控制台地址</th><td><span class="mono">{{ console_url or request.base_url }}</span>{% if tls %} <span class="badge badge-ok">TLS</span>{% else %} <span class="badge badge-drift">HTTP</span>{% endif %}</td></tr>
+  </table>
+  {% if env_public_addr %}
+  <div class="banner banner-warn">公网地址正由环境变量 <code>FRP_OPS_PUBLIC_ADDR={{ env_public_addr }}</code> 覆盖，这里保存的值会在下次读取时被它改回。要在页面里配置，请先从 console.env 删掉该变量并重启 frp-plane。</div>
+  {% endif %}
+  <form method="post" action="/settings/server" class="server-form">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <div class="server-grid">
+      <label>公网地址（IP 或域名）<input name="public_addr" value="{{ frps.public_addr }}" maxlength="253" autocomplete="off" placeholder="如 203.0.113.10 或 frps.example.com，不含 http:// 与端口"></label>
+      <label>frps 端口（serverPort）<input name="port" type="number" min="1" max="65535" value="{{ frps.port }}" required></label>
+      <label>HTTP 隧道端口<input name="vhost_http_port" type="number" min="0" max="65535" value="{{ frps.vhost_http_port or '' }}" placeholder="80"></label>
+      <label>HTTPS 隧道端口<input name="vhost_https_port" type="number" min="0" max="65535" value="{{ frps.vhost_https_port or '' }}" placeholder="443"></label>
+      <button class="btn btn-primary" type="submit">保存</button>
+    </div>
+    <p class="muted small server-hint">frps 端口默认 8443（修改后需与 frps.toml 的 bindPort 一致）。公网地址留空 = 自动：frps 连接地址是公网 IP 时直接使用，否则探测本机公网出口 IP。HTTP/HTTPS 端口留空按 80/443 显示（不带端口号）。</p>
+  </form>
+</div>
+
+{# ------------------------------------------------ 2. 账号 #}
+<div class="card">
+  <div class="card-head">
+    <h2>账号</h2>
+    <span class="muted small">只有一个管理员账号，不开放注册</span>
+  </div>
+  {% if must_change %}<div class="banner banner-warn">当前仍是初始密码（或密码被重置）：请先修改密码，修改前只能访问本页。</div>{% endif %}
+  <table class="kv">
+    <tr><th>用户名</th><td class="mono">{{ user.username }}</td></tr>
+    <tr><th>修改密码</th><td><button class="btn" type="button" data-open-dialog="#pwd-dialog">修改密码…</button></td></tr>
+  </table>
+</div>
+
+{# ------------------------------------------------ 修改密码弹窗 #}
+<dialog id="pwd-dialog" class="pwd-dialog" data-dialog{% if error or must_change %} data-open{% endif %}{% if must_change %} data-required{% endif %}>
+  <form method="post" action="/settings/password" class="pwd-form">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <div class="dlg-head">修改密码</div>
+    {% if error %}<div class="banner banner-error pwd-error">{{ error }}</div>{% endif %}
+    <label>当前密码<input name="current_password" type="password" required autocomplete="current-password"></label>
+    <label>新密码（至少 8 位）<input name="password1" type="password" required minlength="8" autocomplete="new-password"></label>
+    <label>再输一遍 <input name="password2" type="password" required minlength="8" autocomplete="new-password"></label>
+    <p class="muted small">修改后其他已登录的会话会全部退出。</p>
+    <div class="dlg-actions">
+      {% if not must_change %}<button class="btn" type="button" data-close>取消</button>{% endif %}
+      <button class="btn btn-primary" type="submit">保存新密码</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

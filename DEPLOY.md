@@ -1,16 +1,16 @@
-# frp-ops 部署文档
+# frp-plane 部署文档
 
-本文档覆盖从零部署 frps、frp-ops 服务端、客户端接入，以及日常运维、升级、备份、反向代理和故障排查。
+本文档覆盖从零部署 frps、frp-plane 服务端、客户端接入，以及日常运维、升级、备份、反向代理和故障排查。
 
 > 约定：命令中 `<CONSOLE_IP>`、`<FRPS_IP>`、`<FRPS_TOKEN>`、`<TOKEN>` 等尖括号内容请替换为实际值。
-> 文中示例使用 `18000` 作为 frp-ops 端口、`8443` 作为 frps `bindPort`，可按需修改。
+> 文中示例使用 `18000` 作为 frp-plane 端口、`8443` 作为 frps `bindPort`，可按需修改。
 
 ---
 
 ## 1. 架构与端口
 
 ```
-浏览器 ──HTTP/HTTPS──▶ frp-ops（服务端，默认仅监听 127.0.0.1:18000）
+浏览器 ──HTTP/HTTPS──▶ frp-plane（服务端，默认仅监听 127.0.0.1:18000）
                               ▲  │
                   30s 轮询    │  │ 写 SQLite / 快照 / frp 发行包
                               │  ▼
@@ -20,13 +20,13 @@
                                                                  frps（bindPort，默认 8443）
 ```
 
-- **frp-ops**：控制面，只保存期望配置、生成 frpc 配置、保存快照、接收 agent 上报；不转发业务流量。
-- **frps**：数据面服务端，独立运行，frp-ops 不负责安装或改配置；一个 frp-ops 只对接一个 frps。
+- **frp-plane**：控制面，只保存期望配置、生成 frpc 配置、保存快照、接收 agent 上报；不转发业务流量。
+- **frps**：数据面服务端，独立运行，frp-plane 不负责安装或改配置；一个 frp-plane 只对接一个 frps。
 - **agent + frpc**：每台客户端机器上的 systemd 定时任务（默认 30s）拉取期望配置，校验后 reload/重启 frpc 并回报状态。
 
 | 组件 | 默认端口 | 说明 |
 |---|---|---|
-| frp-ops | TCP 18000（仅 127.0.0.1） | 浏览器面板 + 客户端 agent API（`/api/v1/agent/*`）；默认不对外监听 |
+| frp-plane | TCP 18000（仅 127.0.0.1） | 浏览器面板 + 客户端 agent API（`/api/v1/agent/*`）；默认不对外监听 |
 | frps | TCP 8443（默认） | frpc 长连接入口，需对客户端机器可达；实际值由 `frps.toml` 的 `bindPort` 决定 |
 | frpc admin | TCP 7400/客户端 | 只监听 127.0.0.1，供 agent 调用 `reload` / `verify` / `api/status` |
 | 业务隧道端口 | 自行配置 | 例如 SSH 映射到 frps 的 `16022`，需在 frps 或防火墙上放行 |
@@ -64,7 +64,7 @@
 
 ## 3. 部署 frps（独立组件，一次性）
 
-frp-ops 不部署 frps。frps 沿用原有方式安装（systemd / 裸进程 / 容器 / k8s 均可），下面给出最小示例。
+frp-plane 不部署 frps。frps 沿用原有方式安装（systemd / 裸进程 / 容器 / k8s 均可），下面给出最小示例。
 
 ### 3.1 安装 frps
 
@@ -79,7 +79,7 @@ install -m 755 "frp_${FRP_VER}_linux_${ARCH}/frps" /usr/local/bin/frps
 /usr/local/bin/frps --version
 ```
 
-> 国内网络访问 GitHub 慢时，可在执行下载前设置代理或使用镜像；frp-ops 侧对应变量是 `FRP_OPS_GITHUB_MIRROR`，只影响控制台下载 frp 包。
+> 国内网络访问 GitHub 慢时，可在执行下载前设置代理或使用镜像；frp-plane 侧对应变量是 `FRP_OPS_GITHUB_MIRROR`，只影响控制台下载 frp 包。
 
 ### 3.2 生成 token 并写 `frps.toml`
 
@@ -99,12 +99,12 @@ auth.token = "${TOKEN}"
 # webServer.password = "change-me"
 CONF
 chmod 600 /etc/frp/frps.toml
-echo "FRPS_TOKEN=$TOKEN"   # 记下 token，后面填到 frp-ops 的 FRP_OPS_FRPS_TOKEN
+echo "FRPS_TOKEN=$TOKEN"   # 记下 token，后面填到 frp-plane 的 FRP_OPS_FRPS_TOKEN
 ```
 
 > 关键注意点：
 > - `bindAddr` 在公网 NAT 机器上应绑定内网网卡地址，不要盲目绑 `0.0.0.0` 导致端口冲突或不可达。
-> - `auth.token` 是 frps 与所有 frpc 的共享认证密钥，必须与 frp-ops 的 `FRP_OPS_FRPS_TOKEN` 完全一致。
+> - `auth.token` 是 frps 与所有 frpc 的共享认证密钥，必须与 frp-plane 的 `FRP_OPS_FRPS_TOKEN` 完全一致。
 > - 若在云厂商机器上遇到域名 SNI 拦截，请直接使用公网 IP 作为 `FRP_OPS_FRPS_ADDR`。
 
 ### 3.3 systemd 启动 frps
@@ -138,23 +138,23 @@ nc -vz <FRPS_IP> 8443
 
 ---
 
-## 4. 一键部署 frp-ops 服务端
+## 4. 一键部署 frp-plane 服务端
 
 ### 4.1 获取代码
 
 ```bash
-git clone https://github.com/fenglex/frp-ops.git /opt/frp-ops-src
-cd /opt/frp-ops-src
+git clone https://github.com/fenglex/frp-plane.git /opt/frp-plane-src
+cd /opt/frp-plane-src
 ```
 
-或上传源码目录后直接执行其中的 `src/frp_ops/deploy/install-server.sh`。
+或上传源码目录后直接执行其中的 `src/frp_plane/deploy/install-server.sh`。
 
 ### 4.2 执行一键安装脚本
 
 在服务端机器以 root 执行：
 
 ```bash
-bash src/frp_ops/deploy/install-server.sh \
+bash src/frp_plane/deploy/install-server.sh \
   --url http://<CONSOLE_IP>:18000 \
   --port 18000 \
   --frps-addr <FRPS_IP> \
@@ -172,9 +172,9 @@ bash src/frp_ops/deploy/install-server.sh \
 | `--port <port>` | `18000` | 控制台监听端口 |
 | `--url <url>` | `http://<公网出口IP>:<port>` | 客户端可达的控制台 URL，用于生成接入命令（升级重跑沿用 `console.env` 旧值；启用 TLS 后必须/自动为 `https://`） |
 | `--tls-cert` / `--tls-key` | 空 | 控制台直接以 HTTPS 运行（PEM 证书 + 私钥）；写入 `console.env` 的 `FRP_OPS_TLS_CERTFILE/KEYFILE` |
-| `--data-dir <dir>` | `/var/lib/frp-ops` | 数据目录（SQLite、快照、frp 包缓存） |
+| `--data-dir <dir>` | `/var/lib/frp-plane` | 数据目录（SQLite、快照、frp 包缓存） |
 | `--frps-addr <addr>` | 首次安装 = 公网出口 IP | 客户端可访问的 frps 地址/IP/域名，写入客户端配置（升级重跑沿用旧值） |
-| `--frps-port <port>` | `8443` | frps `bindPort`（首次创建 frps 记录时写入；之后用本机 `frp-ops frps set --port` 修改并持久生效） |
+| `--frps-port <port>` | `8443` | frps `bindPort`（首次创建 frps 记录时写入；之后用本机 `frp-plane frps set --port` 修改并持久生效） |
 | `--frps-token <token>` | 空 | frps `auth.token`（必须与 frps 一致） |
 | `--frps-version <ver>` | 同 `--frp-version`，默认 `0.72.1` | 仅用于页面页脚展示 |
 | `--frp-version <ver>` | `0.72.1` | 预取的 frp 发行包版本 |
@@ -183,24 +183,24 @@ bash src/frp_ops/deploy/install-server.sh \
 脚本完成的事情：
 
 1. 检查 root / systemd / Python ≥ 3.11；
-2. 创建 `/opt/frp-ops/venv` 并安装当前包（需要访问 PyPI）；
-3. 写入 `/opt/frp-ops/console.env`（权限 600）；**已存在时未传参数的项沿用旧值**；
-4. 初始化数据库（`/var/lib/frp-ops/console.db`）：首次自动创建唯一管理员 admin，**初始密码随机生成、只在脚本结尾打印一次**（忘记/修改用 `frp-ops passwd`，无需旧密码），首次登录会提示到本机 CLI 改密；
-5. 安装并启动 systemd 服务 `frp-ops.service`；
+2. 创建 `/opt/frp-plane/venv` 并安装当前包（需要访问 PyPI）；
+3. 写入 `/opt/frp-plane/console.env`（权限 600）；**已存在时未传参数的项沿用旧值**；
+4. 初始化数据库（`/var/lib/frp-plane/console.db`）：首次自动创建唯一管理员 admin，**初始密码随机生成、只在脚本结尾打印一次**（忘记/修改用 `frp-plane passwd`，无需旧密码），首次登录会提示到本机 CLI 改密；
+5. 安装并启动 systemd 服务 `frp-plane.service`；
 6. `/healthz` 健康检查；
 7. 预取 frp 发行包到 `<data>/bin/`（失败只告警，不影响控制台启动）。
 
 > 国内机器访问 PyPI 慢/失败时可指定镜像执行：
 > ```bash
 > PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
-> bash src/frp_ops/deploy/install-server.sh ...
+> bash src/frp_plane/deploy/install-server.sh ...
 > ```
 > 某些云厂商内网镜像 DNS 不解析（如 `mirrors.ivolces.com`），遇到 pip 解析失败同样换 `PIP_INDEX_URL`。
 
 ### 4.3 验证
 
 ```bash
-systemctl status frp-ops --no-pager
+systemctl status frp-plane --no-pager
 curl -fsS http://127.0.0.1:18000/healthz
 # {"status":"ok","version":"..."}
 ```
@@ -214,34 +214,34 @@ ssh -N -L 18000:127.0.0.1:18000 root@<CONSOLE_IP>
 
 用脚本结尾打印的初始密码登录，按提示修改密码（新密码至少 8 位；之后在「设置」页改密需输入
 当前密码，改密后其他已登录会话全部失效）。Web 页面与 JSON API 在通过认证后可操作；
-服务端本机执行 `frp-ops <命令>` 无需输入管理员密码。
+服务端本机执行 `frp-plane <命令>` 无需输入管理员密码。
 
 ### 4.4 配置 frps 地址/版本（单 frps）
 
-frp-ops 只有一个 frps 服务端，其地址、端口、token、版本来自 `console.env`：
+frp-plane 只有一个 frps 服务端，其地址、端口、token、版本来自 `console.env`：
 
 ```bash
-# /opt/frp-ops/console.env
+# /opt/frp-plane/console.env
 FRP_OPS_FRPS_ADDR=203.0.113.10
 FRP_OPS_FRPS_PORT=8443
 FRP_OPS_FRPS_TOKEN=<FRPS_TOKEN>
 FRP_OPS_FRPS_VERSION=0.72.1
 ```
 
-- 首次启动/首次访问时按这些值创建唯一 frps 记录；之后 `FRP_OPS_FRPS_PORT` 不再覆盖已有记录——端口用 `frp-ops frps set --port 8443` 修改并持久生效（默认 8443），其余非空环境变量仍覆盖库中对应字段。
-- 修改后执行 `systemctl restart frp-ops` 生效；页面登录后，页脚会显示 `frps v<版本>`。
+- 首次启动/首次访问时按这些值创建唯一 frps 记录；之后 `FRP_OPS_FRPS_PORT` 不再覆盖已有记录——端口用 `frp-plane frps set --port 8443` 修改并持久生效（默认 8443），其余非空环境变量仍覆盖库中对应字段。
+- 修改后执行 `systemctl restart frp-plane` 生效；页面登录后，页脚会显示 `frps v<版本>`。
 - frps 绑在内网/回环地址、而客户端从公网连时，再设置一个「公网地址」用于隧道远端地址的展示与复制
   （`frps set --public-addr`，只是数据库字段，不走环境变量）；http/https 隧道用非标 vhost 端口时一并设置：
   ```bash
-  frp-ops frps set --public-addr 203.0.113.10 --vhost-http-port 8080 --vhost-https-port 8443
+  frp-plane frps set --public-addr 203.0.113.10 --vhost-http-port 8080 --vhost-https-port 8443
   ```
   不设置时按「frps 地址是公网 → 控制台 URL 主机 → 自动探测公网出口 IP」回退。
 - 也可用 CLI 查看/修改（`port` 以数据库为准，修改后持久生效；其余字段环境变量优先于数据库，修改后建议同步 `console.env`）：
 
 ```bash
-set -a; . /opt/frp-ops/console.env; set +a
-/opt/frp-ops/venv/bin/frp-ops frps show
-/opt/frp-ops/venv/bin/frp-ops frps set --addr 203.0.113.10 --port 8443 --token '<FRPS_TOKEN>' --version 0.72.1
+set -a; . /opt/frp-plane/console.env; set +a
+/opt/frp-plane/venv/bin/frp-plane frps show
+/opt/frp-plane/venv/bin/frp-plane frps set --addr 203.0.113.10 --port 8443 --token '<FRPS_TOKEN>' --version 0.72.1
 ```
 
 > 注意：`install-server.sh` 重复执行会重写 `console.env`，升级/重装时请再次带上 `--frps-*` 参数，避免配置被清空（已有数据库记录在空值下仍保留，但显式传参更稳妥）。
@@ -289,23 +289,23 @@ curl -fsSL http://<CONSOLE_IP>:18000/install.sh | bash -s -- \
 
 | 路径 | 内容 |
 |---|---|
-| `/usr/local/lib/frp-ops/<name>/frpc` | frpc 二进制 |
-| `/usr/local/lib/frp-ops/agent.sh` | 共享 agent 脚本 |
-| `/etc/frp-ops/<name>.creds` | console 地址与 client token（0600） |
-| `/var/lib/frp-ops/<name>/config.toml` | 当前生效配置 |
-| `/var/lib/frp-ops/<name>/agent.log` | agent 日志 |
+| `/usr/local/lib/frp-plane/<name>/frpc` | frpc 二进制 |
+| `/usr/local/lib/frp-plane/agent.sh` | 共享 agent 脚本 |
+| `/etc/frp-plane/<name>.creds` | console 地址与 client token（0600） |
+| `/var/lib/frp-plane/<name>/config.toml` | 当前生效配置 |
+| `/var/lib/frp-plane/<name>/agent.log` | agent 日志 |
 | `/etc/systemd/system/frpc-<name>.service` | frpc 服务 |
-| `/etc/systemd/system/frp-ops-agent-<name>.service` | 单轮 agent |
-| `/etc/systemd/system/frp-ops-agent-<name>.timer` | 默认 30s 定时器 |
+| `/etc/systemd/system/frp-plane-agent-<name>.service` | 单轮 agent |
+| `/etc/systemd/system/frp-plane-agent-<name>.timer` | 默认 30s 定时器 |
 
 ### 5.3 验证接入
 
 在面板客户端详情页查看状态与心跳；或在客户端机器：
 
 ```bash
-systemctl status frpc-<name> frp-ops-agent-<name>.timer --no-pager
-journalctl -u frp-ops-agent-<name>.service -n 50 --no-pager
-tail -n 50 /var/lib/frp-ops/<name>/agent.log
+systemctl status frpc-<name> frp-plane-agent-<name>.timer --no-pager
+journalctl -u frp-plane-agent-<name>.service -n 50 --no-pager
+tail -n 50 /var/lib/frp-plane/<name>/agent.log
 ```
 
 状态是三个独立维度，一台客户端同时显示三个徽章：
@@ -321,7 +321,7 @@ tail -n 50 /var/lib/frp-ops/<name>/agent.log
 
 JSON API `/api/v1/clients` 的 `conn_state / cfg_state / run_state` 与 `/api/v1/metrics` 的
 `clients_by_dim` 是拆分值；旧的汇总 `state`（`ok/pending/drift/failed/offline`）与
-`clients_by_state` 仍保留给已有脚本。`frp-ops status` 也会打印三列。
+`clients_by_state` 仍保留给已有脚本。`frp-plane status` 也会打印三列。
 
 ### 5.4 离线/无外网的 frp 发行包
 
@@ -329,9 +329,9 @@ JSON API `/api/v1/clients` 的 `conn_state / cfg_state / run_state` 与 `/api/v1
 
 ```bash
 # 在有网的机器下载官方 frp_<ver>_<os>_<arch>.tar.gz，传到服务端后：
-set -a; . /opt/frp-ops/console.env; set +a
-/opt/frp-ops/venv/bin/frp-ops frp import /path/to/frp_0.72.1_linux_amd64.tar.gz
-/opt/frp-ops/venv/bin/frp-ops frp list
+set -a; . /opt/frp-plane/console.env; set +a
+/opt/frp-plane/venv/bin/frp-plane frp import /path/to/frp_0.72.1_linux_amd64.tar.gz
+/opt/frp-plane/venv/bin/frp-plane frp list
 ```
 
 之后客户端安装脚本即可从控制台下载对应包。也可通过 `FRP_OPS_GITHUB_MIRROR` 指定 GitHub 下载镜像后执行 `frp fetch <version>`。
@@ -386,13 +386,13 @@ curl -fsSL http://<CONSOLE_IP>:18000/install.sh | bash -s -- \
 
 ## 7. 配置项（服务端 `console.env`）
 
-`/opt/frp-ops/console.env` 权限为 600，由 systemd `EnvironmentFile` 加载。完整变量：
+`/opt/frp-plane/console.env` 权限为 600，由 systemd `EnvironmentFile` 加载。完整变量：
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `FRP_OPS_DATA_DIR` | `/var/lib/frp-ops` | 数据目录（SQLite、快照、frp 包、staging） |
+| `FRP_OPS_DATA_DIR` | `/var/lib/frp-plane` | 数据目录（SQLite、快照、frp 包、staging） |
 | `FRP_OPS_URL` | 空（回退请求 Host） | 对外访问的控制台 base URL，用于生成接入命令 |
-| `FRP_OPS_LISTEN_HOST` | `127.0.0.1` | 监听地址（`frp-ops serve`）；默认仅本机，远程经 SSH 隧道/反代 |
+| `FRP_OPS_LISTEN_HOST` | `127.0.0.1` | 监听地址（`frp-plane serve`）；默认仅本机，远程经 SSH 隧道/反代 |
 | `FRP_OPS_LISTEN_PORT` | `18000` | 监听端口 |
 | `FRP_OPS_SESSION_IDLE_MINUTES` | `15` | 页面会话空闲超时（分钟） |
 | `FRP_OPS_OFFLINE_AFTER` | `90` | 超过多少秒无 agent 上报判 offline |
@@ -405,18 +405,18 @@ curl -fsSL http://<CONSOLE_IP>:18000/install.sh | bash -s -- \
 | `FRP_OPS_GITHUB_MIRROR` | 空 | `https://github.com/` 前缀的镜像地址，用于下载 frp 发行包 |
 | `FRP_OPS_GITHUB_API` | `https://api.github.com` | GitHub API 地址（镜像/代理场景） |
 | `FRP_OPS_FRPS_ADDR` | 空 | 单 frps 地址（客户端可访问 IP/域名） |
-| `FRP_OPS_FRPS_PORT` | `0`（未设置，记录默认 8443） | frps `bindPort`；仅首次创建记录时写入，之后用 `frp-ops frps set --port` 修改 |
+| `FRP_OPS_FRPS_PORT` | `0`（未设置，记录默认 8443） | frps `bindPort`；仅首次创建记录时写入，之后用 `frp-plane frps set --port` 修改 |
 | `FRP_OPS_FRPS_TOKEN` | 空 | frps `auth.token`（与 frps.toml 一致） |
 | `FRP_OPS_FRPS_VERSION` | 空 | frps 版本展示（页面页脚） |
 
 修改 `console.env` 后：
 
 ```bash
-systemctl restart frp-ops
-systemctl status frp-ops --no-pager
+systemctl restart frp-plane
+systemctl status frp-plane --no-pager
 ```
 
-> `FRP_OPS_FRPS_*` 非空字段（`FRP_OPS_FRPS_PORT` 除外）在每次读取配置时会覆盖数据库中的唯一 frps 记录；不想被环境变量覆盖时，请从 `console.env` 删除对应行。`FRP_OPS_FRPS_PORT` 只在首次创建记录时生效，之后请用本机 `frp-ops frps set --port <端口>` 修改。
+> `FRP_OPS_FRPS_*` 非空字段（`FRP_OPS_FRPS_PORT` 除外）在每次读取配置时会覆盖数据库中的唯一 frps 记录；不想被环境变量覆盖时，请从 `console.env` 删除对应行。`FRP_OPS_FRPS_PORT` 只在首次创建记录时生效，之后请用本机 `frp-plane frps set --port <端口>` 修改。
 
 ---
 
@@ -456,8 +456,8 @@ FRP_OPS_TRUST_PROXY=1      # 登录限速按 X-Forwarded-For 里的真实来源 
 不想装 Nginx 时直接给控制台证书，监听端口改成 443（或 8443）：
 
 ```bash
-FRP_OPS_TLS_CERTFILE=/etc/frp-ops/cert.pem
-FRP_OPS_TLS_KEYFILE=/etc/frp-ops/key.pem
+FRP_OPS_TLS_CERTFILE=/etc/frp-plane/cert.pem
+FRP_OPS_TLS_KEYFILE=/etc/frp-plane/key.pem
 FRP_OPS_URL=https://console.example.com:8443
 ```
 
@@ -516,15 +516,15 @@ setenforce 0
 ### 10.1 服务管理
 
 ```bash
-systemctl status frp-ops --no-pager
-systemctl restart frp-ops
-journalctl -u frp-ops -n 100 --no-pager      # 服务日志
-journalctl -u frp-ops -f
+systemctl status frp-plane --no-pager
+systemctl restart frp-plane
+journalctl -u frp-plane -n 100 --no-pager      # 服务日志
+journalctl -u frp-plane -f
 ```
 
 ### 10.2 数据目录与备份
 
-默认 `<data>` = `/var/lib/frp-ops`：
+默认 `<data>` = `/var/lib/frp-plane`：
 
 ```
 console.db                  SQLite 主库（WAL）
@@ -538,26 +538,26 @@ staging/                   导入临时目录
 
 - 数据库是唯一事实来源，建议定期备份整个数据目录或至少 `console.db` + `snaps/` + `backups/`。
 - 恢复：停止服务 → 恢复 `console.db`（注意删除残留的 `-wal/-shm`）→ 启动服务。
-- 需要保留数据升级时不要删除 `/var/lib/frp-ops`。
+- 需要保留数据升级时不要删除 `/var/lib/frp-plane`。
 
 ### 10.3 升级服务端
 
 ```bash
-cd /opt/frp-ops-src && git pull
-bash src/frp_ops/deploy/install-server.sh      # 不带参数：沿用已有 console.env 的全部配置
+cd /opt/frp-plane-src && git pull
+bash src/frp_plane/deploy/install-server.sh      # 不带参数：沿用已有 console.env 的全部配置
 ```
 
 脚本是幂等的：更新代码、依赖和 systemd 配置，不删除数据库与数据目录；未传的参数沿用已有
 `console.env`（0.7.0 之前重跑会把端口等打回默认值，升级到 0.7.0 后无需再重复传参）。
 
-> 如使用本地修改/私有部署，也可只同步 Python 包到 venv 的 site-packages 后 `systemctl restart frp-ops`。
+> 如使用本地修改/私有部署，也可只同步 Python 包到 venv 的 site-packages 后 `systemctl restart frp-plane`。
 
 ### 10.4 离线升级 frp 发行包
 
 ```bash
-set -a; . /opt/frp-ops/console.env; set +a
-/opt/frp-ops/venv/bin/frp-ops frp fetch 0.72.1       # 联网时
-/opt/frp-ops/venv/bin/frp-ops frp import /path/frp_0.72.1_linux_amd64.tar.gz
+set -a; . /opt/frp-plane/console.env; set +a
+/opt/frp-plane/venv/bin/frp-plane frp fetch 0.72.1       # 联网时
+/opt/frp-plane/venv/bin/frp-plane frp import /path/frp_0.72.1_linux_amd64.tar.gz
 ```
 
 ### 10.5 CLI 速查
@@ -565,8 +565,8 @@ set -a; . /opt/frp-ops/console.env; set +a
 CLI 需要服务端环境文件：
 
 ```bash
-set -a; . /opt/frp-ops/console.env; set +a
-CLI=/opt/frp-ops/venv/bin/frp-ops
+set -a; . /opt/frp-plane/console.env; set +a
+CLI=/opt/frp-plane/venv/bin/frp-plane
 
 $CLI doctor                                     # 目录/权限/frps 可达性/frp 包自检
 $CLI status                                     # 客户端状态总览
@@ -595,8 +595,8 @@ $CLI agent print <client>                       # 打印客户端接入/agent �
 ### 11.1 控制台访问不了
 
 ```bash
-systemctl status frp-ops --no-pager
-journalctl -u frp-ops -n 100 --no-pager
+systemctl status frp-plane --no-pager
+journalctl -u frp-plane -n 100 --no-pager
 curl -v http://127.0.0.1:18000/healthz
 ss -lntp | grep 18000
 ```
@@ -610,8 +610,8 @@ ss -lntp | grep 18000
 在客户端机器检查：
 
 ```bash
-systemctl status frpc-<name> frp-ops-agent-<name>.timer --no-pager
-tail -n 100 /var/lib/frp-ops/<name>/agent.log
+systemctl status frpc-<name> frp-plane-agent-<name>.timer --no-pager
+tail -n 100 /var/lib/frp-plane/<name>/agent.log
 curl -v -H "Authorization: Bearer <TOKEN>" http://<CONSOLE_IP>:18000/api/v1/agent/info
 ```
 
@@ -620,7 +620,7 @@ curl -v -H "Authorization: Bearer <TOKEN>" http://<CONSOLE_IP>:18000/api/v1/agen
 - 客户端无法访问 `<CONSOLE_IP>:18000`（网络/防火墙/地址填错）；
 - token 失效/客户端名不匹配（重新在面板生成 token 并重跑接入命令）；
 - 控制台 URL 使用了不可达的域名；
-- 时间漂移或 systemd timer 未启动（`systemctl start frp-ops-agent-<name>.timer`）。
+- 时间漂移或 systemd timer 未启动（`systemctl start frp-plane-agent-<name>.timer`）。
 
 ### 11.3 frpc 连不上 frps
 
@@ -650,12 +650,12 @@ journalctl -u frpc-<name> -n 100 --no-pager
 
 ```bash
 # 在客户端机器直接触发一轮 agent（以 systemd timer 之外的方式）
-/usr/local/lib/frp-ops/agent.sh <name>
+/usr/local/lib/frp-plane/agent.sh <name>
 echo $?
-tail -n 100 /var/lib/frp-ops/<name>/agent.log
+tail -n 100 /var/lib/frp-plane/<name>/agent.log
 
 # 查看当前配置与 frpc 校验
-/usr/local/lib/frp-ops/<name>/frpc verify -c /var/lib/frp-ops/<name>/config.toml --strict-config
+/usr/local/lib/frp-plane/<name>/frpc verify -c /var/lib/frp-plane/<name>/config.toml --strict-config
 
 # 强制重拉配置（清掉旧配置）
 curl -fsSL http://<CONSOLE_IP>:18000/install.sh | bash -s -- \
@@ -680,7 +680,7 @@ curl -fsSL http://<CONSOLE_IP>:18000/install.sh | bash -s -- \
 ## 13. 部署检查清单
 
 - [ ] frps 已安装并运行，`frps.toml` 的 `bindPort`/`auth.token` 已知悉；
-- [ ] frp-ops 已一键安装，`/healthz` 返回 ok；
+- [ ] frp-plane 已一键安装，`/healthz` 返回 ok；
 - [ ] `console.env` 中 `FRP_OPS_URL`、`FRP_OPS_FRPS_ADDR/PORT/TOKEN/VERSION` 正确；
 - [ ] 防火墙已放行 18000、frps bindPort、业务隧道端口；
 - [ ] 浏览器可登录并已修改 admin 密码；

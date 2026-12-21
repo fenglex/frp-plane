@@ -12,15 +12,15 @@ sys.path.insert(0, str(ROOT / "src"))
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    """Point frp_ops at a temp data dir and re-init the DB engine.
+    """Point frp_plane at a temp data dir and re-init the DB engine.
     No module reload: every read goes through load_settings()/get_settings(), so
     only the db engine global needs resetting."""
     data = tmp_path / "data"
     monkeypatch.setenv("FRP_OPS_DATA_DIR", str(data))
     for var in ("FRP_OPS_SECRET_KEY", "FRP_OPS_URL", "FRP_OPS_OFFLINE_AFTER"):
         monkeypatch.delenv(var, raising=False)
-    from frp_ops.app import db
-    from frp_ops.settings import load_settings
+    from frp_plane.app import db
+    from frp_plane.settings import load_settings
 
     settings = load_settings(data)
     db.init_engine(settings.db_path)
@@ -35,7 +35,7 @@ def _seed_fake_frpc(settings):
     import io
     import tarfile
 
-    from frp_ops.app.frpbin import import_archive
+    from frp_plane.app.frpbin import import_archive
 
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
@@ -54,7 +54,7 @@ def _seed_fake_frpc(settings):
 @pytest.fixture()
 def setup(env):
     """frps + client + one tcp tunnel, ready to push."""
-    from frp_ops.app import service
+    from frp_plane.app import service
 
     frps = service.frps_create("test", "local", "127.0.0.1", 17000, "tok-123")
     client, token = service.client_create("test", name="node1", frps_id=frps.id,

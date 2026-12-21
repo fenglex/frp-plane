@@ -5,18 +5,18 @@ import json
 
 import pytest
 
-from frp_ops.app.service import ServiceError
+from frp_plane.app.service import ServiceError
 
 
 def _view(settings, client_id):
-    from frp_ops.app.service import client_view
+    from frp_plane.app.service import client_view
 
     return client_view(settings, client_id)
 
 
 def test_publish_creates_snapshot_push_and_desired(setup):
     service, client, token = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     out = service.push_publish(s, "tester", client.id, note="first")
@@ -25,7 +25,7 @@ def test_publish_creates_snapshot_push_and_desired(setup):
     assert out.snapshot.rev == 1
     defs = json.loads(out.snapshot.defs_json)
     assert [d["name"] for d in defs] == ["ssh"]
-    assert out.config_text.startswith("# frpc configuration rendered by frp-ops")
+    assert out.config_text.startswith("# frpc configuration rendered by frp-plane")
     # publish marks the desired hash immediately; state goes back to pending
     c = service.client_get(client.id)
     assert c.desired_hash == out.push.sha256
@@ -35,7 +35,7 @@ def test_publish_creates_snapshot_push_and_desired(setup):
 
 def test_duplicate_push_refused(setup):
     service, client, _ = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     service.push_publish(s, "tester", client.id)
@@ -45,7 +45,7 @@ def test_duplicate_push_refused(setup):
 
 def test_rollback_restores_definitions_and_publishes(setup):
     service, client, _ = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     out1 = service.push_publish(s, "tester", client.id)
@@ -62,7 +62,7 @@ def test_rollback_restores_definitions_and_publishes(setup):
 
 def test_rollback_unknown_snapshot(setup):
     service, client, _ = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     with pytest.raises(ServiceError, match="快照"):
         service.rollback(load_settings(), "tester", client.id, 999)
@@ -70,7 +70,7 @@ def test_rollback_unknown_snapshot(setup):
 
 def test_ingest_report_state_machine(setup):
     service, client, token = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     out = service.push_publish(s, "tester", client.id)
@@ -113,7 +113,7 @@ def test_edit_without_push_is_ok_when_agent_runs_live_render(setup):
     """The agent pulls the live render, so an edit that was never pushed must not read as drift
     once the agent runs exactly what the console renders now; the published version stays."""
     service, client, _ = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     out = service.push_publish(s, "tester", client.id)
@@ -148,7 +148,7 @@ def test_edit_without_push_is_ok_when_agent_runs_live_render(setup):
 
 def test_report_marks_push_applied(setup):
     service, client, _ = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     out = service.push_publish(s, "tester", client.id)
@@ -163,7 +163,7 @@ def test_report_marks_push_applied(setup):
 
 def test_offline_detection(env, setup):
     service, client, _ = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     assert service.client_view(s, client.id).offline is True   # never reported
@@ -198,7 +198,7 @@ def test_client_name_unique_and_token_hint(setup):
 
 
 def test_password_hashing(env):
-    from frp_ops.app.auth import hash_password, verify_password
+    from frp_plane.app.auth import hash_password, verify_password
 
     h = hash_password("SecretPass1!")
     assert verify_password("SecretPass1!", h)
@@ -208,7 +208,7 @@ def test_password_hashing(env):
 def test_snapshot_pruning_keeps_recent(setup, monkeypatch):
     """发布只保留最近 snapshot_keep 个快照，旧快照连同文件一起删除。"""
     service, client, token = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     monkeypatch.setattr(s, "snapshot_keep", 3)
@@ -227,9 +227,9 @@ def test_v1_to_v2_migration(env, monkeypatch):
     只打 must_change_pwd 标记强制首次登录改密。"""
     from sqlalchemy import create_engine, text
 
-    from frp_ops.app import db
+    from frp_plane.app import db
 
-    from frp_ops.app.auth import hash_password
+    from frp_plane.app.auth import hash_password
 
     db_path = env.db_path
     eng = create_engine(f"sqlite:///{db_path}")
@@ -262,7 +262,7 @@ def test_v1_to_v2_migration(env, monkeypatch):
         assert "apikey" not in tables
         users = conn.execute(text("SELECT username, role, must_change_pwd FROM \"user\"")).all()
         assert users == [("admin", "admin", 1)]   # password kept, forced change on first login
-    from frp_ops.app.service import user_authenticate
+    from frp_plane.app.service import user_authenticate
 
     assert user_authenticate("admin", "admin") is not None
     assert user_authenticate("bob", "x") is None
@@ -272,8 +272,8 @@ def test_tunnel_endpoint_uses_server_public_host(setup, monkeypatch):
     """Copy-paste address: frps bound to a private address -> public egress IP; explicit
     public_addr / public bind addr wins; http gets scheme + non-standard vhost port; visitor is local."""
     service, client, _ = setup
-    from frp_ops.app import service as svc
-    from frp_ops.settings import load_settings
+    from frp_plane.app import service as svc
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     frps = service.frps_list()[0]                 # 127.0.0.1:17000
@@ -302,7 +302,7 @@ def test_tunnel_endpoint_uses_server_public_host(setup, monkeypatch):
 
 def test_import_tunnels_replaces_set_and_publishes(setup):
     service, client, _ = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     n = service.import_tunnels(s, "t", client.id, [
@@ -339,10 +339,10 @@ def test_invalid_relations_are_service_errors(setup):
 def test_cold_basis_follows_running_hash(setup):
     """Cold section basis = the snapshot frpc actually runs (running_hash), else the latest."""
     service, client, _ = setup
-    from frp_ops.app.db import session_scope
-    from frp_ops.app.models import Client, Snapshot
-    from frp_ops.app.service import _basis_snapshot
-    from frp_ops.settings import load_settings
+    from frp_plane.app.db import session_scope
+    from frp_plane.app.models import Client, Snapshot
+    from frp_plane.app.service import _basis_snapshot
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     out1 = service.push_publish(s, "tester", client.id)
@@ -363,7 +363,7 @@ def test_cold_basis_follows_running_hash(setup):
 
 # ---------------------------------------------------------------- status dimensions
 def _dims(settings, client_id) -> dict:
-    from frp_ops.app.service import client_view
+    from frp_plane.app.service import client_view
 
     return client_view(settings, client_id).status_dims()
 
@@ -372,7 +372,7 @@ def test_status_dimensions_split_conn_cfg_run(setup):
     """conn/cfg/run are independent: a client can be online + synced + down, or offline while
     its last known config verdict stays visible."""
     service, client, _ = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     out = service.push_publish(s, "tester", client.id)
@@ -417,9 +417,9 @@ def test_status_dimensions_split_conn_cfg_run(setup):
     # going offline keeps the last known cfg/run verdicts instead of resetting them
     from datetime import timedelta
 
-    from frp_ops.app import service as svc
-    from frp_ops.app.db import session_scope
-    from frp_ops.app.models import Client
+    from frp_plane.app import service as svc
+    from frp_plane.app.db import session_scope
+    from frp_plane.app.models import Client
 
     with svc.write_lock, session_scope() as db:
         db.get(Client, client.id).last_seen = svc.utcnow() - timedelta(seconds=10_000)
@@ -428,7 +428,7 @@ def test_status_dimensions_split_conn_cfg_run(setup):
 
 def test_dim_counts(setup):
     service, client, _ = setup
-    from frp_ops.settings import load_settings
+    from frp_plane.settings import load_settings
 
     s = load_settings()
     service.client_create("tester", name="node2", frps_id=client.frps_id, frp_version="0.72.1")
@@ -440,7 +440,7 @@ def test_v5_to_v6_migration_drops_api_keys(env):
     """v5 旧库升级：API Key 已移除，apikey 表（连同里面存的 Key 哈希）被直接删掉。"""
     from sqlalchemy import create_engine, text
 
-    from frp_ops.app import db
+    from frp_plane.app import db
 
     with create_engine(f"sqlite:///{env.db_path}").begin() as conn:
         # simulate a v5 database that still holds a key

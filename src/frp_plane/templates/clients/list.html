@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}客户端 · frp-plane{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-head">
+    <h2>客户端（{{ views|length }}）</h2>
+    <div class="filters">
+      <form method="get" action="/clients" class="inline">
+        <span class="filter-label">连接</span>
+        <select name="conn">
+          <option value="">全部</option>
+          {% for s,lab in [('online','在线'),('offline','离线')] %}<option value="{{ s }}" {{ 'selected' if f_conn == s }}>{{ lab }}</option>{% endfor %}
+        </select>
+        <span class="filter-label">配置</span>
+        <select name="cfg">
+          <option value="">全部</option>
+          {% for s,lab in [('synced','已同步'),('dirty','有改动未下发'),('pending','待拉取'),('error','同步失败')] %}<option value="{{ s }}" {{ 'selected' if f_cfg == s }}>{{ lab }}</option>{% endfor %}
+        </select>
+        <span class="filter-label">运行</span>
+        <select name="run">
+          <option value="">全部</option>
+          {% for s,lab in [('ok','运行正常'),('degraded','代理异常'),('down','frpc 未运行'),('unknown','无运行数据')] %}<option value="{{ s }}" {{ 'selected' if f_run == s }}>{{ lab }}</option>{% endfor %}
+        </select>
+        <select name="grp">
+          <option value="">全部分组</option>
+          {% for g in grps %}<option value="{{ g }}" {{ 'selected' if f_grp == g }}>{{ g }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-sm" type="submit">筛选</button>
+      </form>
+      <a class="btn btn-primary btn-sm" href="/clients/new">+ 新建客户端</a>
+    </div>
+  </div>
+  {% if views %}
+  <table class="rowlist">
+    <tr><th>名称</th><th>分组</th><th>frp 版本</th><th>状态</th><th>详情</th><th>隧道</th><th>期望哈希</th><th>心跳</th></tr>
+    {% for v in views %}
+    <tr>
+      <td><a href="/clients/{{ v.client.id }}">{{ v.client.name }}</a></td>
+      <td>{{ v.client.grp }}</td>
+      <td>v{{ v.client.frp_version }}</td>
+      <td class="dims-cell">{{ m.dims(v) }}</td>
+      <td class="muted detail-cell">{{ v.cfg_detail if v.cfg_state != 'synced' else (v.run_detail if v.run_state in ('degraded','down') else '') }}</td>
+      <td>{{ v.tunnels|length }}</td>
+      <td><code class="mono">{{ v.client.desired_hash[:8] if v.client.desired_hash else '—' }}</code></td>
+      <td>{{ m.ts(v.client.last_seen) }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">没有匹配的客户端。</p>{% endif %}
+</div>
+{% endblock %}

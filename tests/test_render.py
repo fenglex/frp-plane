@@ -6,8 +6,8 @@ import tomllib
 
 import pytest
 
-from frp_ops.app.models import Client, Frps, Tunnel
-from frp_ops.app.render import RenderError, render, tunnel_to_def
+from frp_plane.app.models import Client, Frps, Tunnel
+from frp_plane.app.render import RenderError, render, tunnel_to_def
 
 
 def _client(**kw):
@@ -92,7 +92,7 @@ def test_tunnel_extra_json_whitelisted_keys():
 
 
 def test_tunnel_extra_json_unknown_key_rejected():
-    from frp_ops.app.render import RenderError
+    from frp_plane.app.render import RenderError
 
     with pytest.raises(RenderError, match="白名单"):
         render(_client(), _frps(), [_tunnel(extra_json='{"bogusKey": 1}')])
