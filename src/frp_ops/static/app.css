@@ -8,7 +8,9 @@
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
 a { color: var(--brand); text-decoration: none; }
 a:hover { text-decoration: underline; }
-.wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+/* 页面容器：自适应视口宽度（80%），窄屏（≤720px）铺满 */
+.wrap { width: 80%; margin: 0 auto; padding: 0 16px; }
+@media (max-width: 720px) { .wrap { width: 100%; } }
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
 .mono, code { font-family: var(--mono); font-size: 12.5px; }
