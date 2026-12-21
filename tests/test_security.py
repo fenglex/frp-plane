@@ -326,6 +326,35 @@ def test_deploy_scripts_parse():
         assert r.returncode == 0, (name, r.stderr)
 
 
+def _embedded_script(name: str, tag: str) -> str:
+    src = (Path(__file__).resolve().parents[1] / "src/frp_ops/deploy/install-client.sh").read_text()
+    m = re.search(rf'cat > "\$LIB_DIR/{name}" <<\'{tag}\'\n(.*?)\n{tag}\n', src, re.S)
+    assert m, f"{name} heredoc not found"
+    return m.group(1)
+
+
+def test_agent_sh_is_init_agnostic():
+    """agent.sh must go through svc.sh (systemd/procd), never call systemctl directly."""
+    agent = _embedded_script("agent.sh", "AGENT_EOF")
+    svc = _embedded_script("svc.sh", "SVC_EOF")
+    assert "systemctl" not in agent, "agent.sh calls systemctl directly; use svc_is_running/svc_restart"
+    assert 'svc.sh' in agent and 'svc_is_running' in agent and 'svc_restart' in agent
+    # svc.sh covers both init systems
+    assert "systemctl" in svc and "/etc/init.d/" in svc
+    r = subprocess.run(["bash", "-n", "-"], input=agent, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    r = subprocess.run(["bash", "-n", "-"], input=svc, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
+def test_install_client_supports_procd():
+    """OpenWrt/iStoreOS: installer detects init and installs procd init scripts + cron poll."""
+    src = (Path(__file__).resolve().parents[1] / "src/frp_ops/deploy/install-client.sh").read_text()
+    assert 'INIT=procd' in src and 'command -v systemctl' in src
+    assert '/etc/init.d/frpc-' in src and 'procd_open_instance' in src
+    assert '/etc/crontabs/root' in src
+
+
 def test_install_client_sha_check_is_fail_closed():
     src = (Path(__file__).resolve().parents[1] / "src/frp_ops/deploy/install-client.sh").read_text()
     assert "控制台未返回有效的 sha256 校验和，拒绝安装" in src

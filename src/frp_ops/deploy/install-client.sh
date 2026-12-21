@@ -12,7 +12,8 @@
 # 脚本做四件事：
 #   1) 用 token 向控制台取客户端元信息（名字 / frp 版本 / 管理端口与口令）
 #   2) 从控制台下载对应平台的 frpc 发行包（sha256 校验）
-#   3) 安装共享 agent 脚本 + 本客户端的 systemd 服务与 30s 轮询定时器
+#   3) 安装共享 agent 脚本 + 本客户端的 init 服务与 30s 轮询定时器
+#      （systemd 主流发行版；OpenWrt/iStoreOS 等 procd 系统自动用 procd init + cron 轮询）
 #   4) 立即执行一轮 agent：拉配置 → frpc verify → 原子替换 → reload → 回执
 # =============================================================================
 set -euo pipefail
@@ -45,15 +46,33 @@ command -v tar >/dev/null || die "缺少 tar"
 command -v sha256sum >/dev/null || die "缺少 sha256sum"
 
 # ---------------------------------------------------------------- uninstall
+# init 检测：有 systemctl 用 systemd；否则 procd（OpenWrt/iStoreOS），服务走 /etc/init.d，轮询走 cron
+if command -v systemctl >/dev/null 2>&1; then
+  INIT=systemd
+else
+  command -v service >/dev/null 2>&1 || die "需要 systemd 或 procd（service 命令）二者之一"
+  INIT=procd
+fi
+
 if [[ -n "$UNINSTALL_NAME" ]]; then
   N="$UNINSTALL_NAME"
-  echo "==> 卸载客户端 $N"
-  systemctl stop "frp-ops-agent-$N.timer" "frp-ops-agent-$N.service" "frpc-$N.service" 2>/dev/null || true
-  systemctl disable "frp-ops-agent-$N.timer" "frp-ops-agent-$N.service" "frpc-$N.service" 2>/dev/null || true
-  rm -f "/etc/systemd/system/frpc-$N.service" \
-        "/etc/systemd/system/frp-ops-agent-$N.service" \
-        "/etc/systemd/system/frp-ops-agent-$N.timer"
-  systemctl daemon-reload 2>/dev/null || true
+  echo "==> 卸载客户端 $N（init=$INIT）"
+  if [[ $INIT == systemd ]]; then
+    systemctl stop "frp-ops-agent-$N.timer" "frp-ops-agent-$N.service" "frpc-$N.service" 2>/dev/null || true
+    systemctl disable "frp-ops-agent-$N.timer" "frp-ops-agent-$N.service" "frpc-$N.service" 2>/dev/null || true
+    rm -f "/etc/systemd/system/frpc-$N.service" \
+          "/etc/systemd/system/frp-ops-agent-$N.service" \
+          "/etc/systemd/system/frp-ops-agent-$N.timer"
+    systemctl daemon-reload 2>/dev/null || true
+  else
+    /etc/init.d/"frp-ops-agent-$N" stop 2>/dev/null || true
+    /etc/init.d/"frpc-$N" stop 2>/dev/null || true
+    /etc/init.d/"frp-ops-agent-$N" disable 2>/dev/null || true
+    /etc/init.d/"frpc-$N" disable 2>/dev/null || true
+    rm -f "/etc/init.d/frpc-$N" "/etc/init.d/frp-ops-agent-$N"
+    sed -i "/frp-ops-agent-$N/d" /etc/crontabs/root 2>/dev/null || true
+    /etc/init.d/cron restart 2>/dev/null || true
+  fi
   rm -rf "$VAR_DIR/$N" "$LIB_DIR/$N" "$ETC_DIR/$N.creds" "$ETC_DIR/$N.env"
   echo "已卸载 $N（共享 agent 脚本保留：$LIB_DIR/agent.sh；控制台上请用界面删除该客户端）"
   exit 0
@@ -124,7 +143,7 @@ install -d -m 755 "$LIB_DIR"
 cat > "$LIB_DIR/agent.sh" <<'AGENT_EOF'
 #!/usr/bin/env bash
 # =============================================================================
-# frp-ops agent —— 单轮轮询（由 systemd timer 每 30s 调一次）
+# frp-ops agent —— 单轮轮询（由 systemd timer 或 cron 每 30s~1min 调一次）
 #   用法: agent.sh <client-name>
 # 流程: 刷新元信息 -> 拉期望配置(ETag) -> 校验 -> 原子替换 -> reload/重启 -> 回执
 # 设计要点: 任何一步失败都会把原因回传控制台（X-Error-B64），控制台页面直接可见。
@@ -145,11 +164,14 @@ TMPD="$VAR_DIR/.tmp"
 CURL_OPTS=()
 [[ -n "${CA:-}" ]] && CURL_OPTS=(--cacert "$CA")
 ccurl() { curl ${CURL_OPTS[@]+"${CURL_OPTS[@]}"} "$@"; }
+# init 适配：systemd 与 procd（OpenWrt/iStoreOS）统一走 svc.sh
+svc_is_running() { "$LIB_DIR/svc.sh" is_running "$1" >/dev/null 2>&1; }
+svc_restart()    { "$LIB_DIR/svc.sh" restart "$1"; }
 
 mkdir -p "$TMPD" 2>/dev/null || true
 LOG="$VAR_DIR/agent.log"
 say() { printf '%s %s[%s] %s\n' "$(date '+%F %T')" "agent" "$NAME" "$*" >> "$LOG" 2>/dev/null || true; }
-b64() { printf '%s' "$1" | base64 -w0 2>/dev/null || printf '%s' "$1" | openssl base64 | tr -d '\n'; }
+b64() { printf '%s' "$1" | base64 -w0 2>/dev/null || openssl base64 2>/dev/null | tr -d '\n'; }
 sha() { sha256sum "$1" 2>/dev/null | awk '{print $1}' || true; }
 env_load() {  # 严格解析 KEY=VALUE（白名单键 + 安全字符集），绝不 source 执行
   local f="$1" line k v
@@ -176,7 +198,7 @@ CFG="$VAR_DIR/config.toml"
 
 # ---- 2. collect current frpc runtime state
 RUNNING=0
-systemctl is-active --quiet "frpc-$NAME.service" && RUNNING=1
+svc_is_running "frpc-$NAME" && RUNNING=1
 FRPC_V=""
 [[ -x "$FRPC_BIN" ]] && FRPC_V="$($FRPC_BIN --version 2>/dev/null | head -1)"
 STATUS_BODY=""
@@ -217,10 +239,10 @@ if [[ "$CODE" == "304" || "$NEW_SHA" == "$CUR_SHA" ]]; then
   RELOAD_OK=1; RESTARTED=0; ERR=""
   if [[ $RUNNING -eq 1 && "$RESTART_FLAG" == "1" ]]; then
     say "cold change flagged on unchanged config -> restart frpc"
-    systemctl restart "frpc-$NAME.service" && RESTARTED=1 || { RELOAD_OK=0; ERR="restart frpc failed (cold change)"; }
+    svc_restart "frpc-$NAME" && RESTARTED=1 || { RELOAD_OK=0; ERR="restart frpc failed (cold change)"; }
     [[ $RESTARTED -eq 1 ]] && sha "$CFG" > "$VAR_DIR/running.sha" 2>/dev/null
     sleep 1
-    systemctl is-active --quiet "frpc-$NAME.service" && RUNNING=1 || RUNNING=0
+    svc_is_running "frpc-$NAME" && RUNNING=1 || RUNNING=0
     if [[ $RUNNING -eq 1 && -n "$ADMIN_PASSWORD" ]]; then
       curl -fsS -m 5 -u "$ADMIN_USER:$ADMIN_PASSWORD" "http://127.0.0.1:$ADMIN_PORT/api/status" -o "$TMPD/status.json" 2>/dev/null \
         && STATUS_BODY="$TMPD/status.json" || STATUS_BODY=""
@@ -260,13 +282,13 @@ RELOAD_OK=1; RESTARTED=0
 if [[ $RUNNING -eq 1 && "$RESTART_FLAG" != "1" ]]; then
   if ! "$FRPC_BIN" reload -c "$CFG" >"$TMPD/reload.out" 2>&1; then
     say "reload failed, fallback to restart: $(tr '\n' ' ' < "$TMPD/reload.out" | cut -c1-200)"
-    systemctl restart "frpc-$NAME.service" && RESTARTED=1 || RELOAD_OK=0
+    svc_restart "frpc-$NAME" && RESTARTED=1 || RELOAD_OK=0
   fi
 else
-  systemctl restart "frpc-$NAME.service" && RESTARTED=1 || RELOAD_OK=0
+  svc_restart "frpc-$NAME" && RESTARTED=1 || RELOAD_OK=0
 fi
 sleep 1
-systemctl is-active --quiet "frpc-$NAME.service" && RUNNING=1 || RUNNING=0
+svc_is_running "frpc-$NAME" && RUNNING=1 || RUNNING=0
 [[ $RESTARTED -eq 1 ]] && say "frpc restarted"
 [[ $RESTARTED -eq 1 ]] && sha "$CFG" > "$VAR_DIR/running.sha" 2>/dev/null
 
@@ -280,6 +302,20 @@ report "$(sha "$CFG")" "$CHANGED" "$VERIFY_OK" "$RELOAD_OK" "$REPAIRED" ""
 exit 0
 AGENT_EOF
 chmod 755 "$LIB_DIR/agent.sh"
+
+# init 适配层：agent.sh 内不直接调 systemctl，procd 系统走 /etc/init.d
+cat > "$LIB_DIR/svc.sh" <<'SVC_EOF'
+# usage: svc.sh {is_running|restart|start} <service-base-name>   # name w/o .service suffix
+init_kind() { command -v systemctl >/dev/null 2>&1 && echo systemd || echo procd; }
+case "$1" in
+  is_running)
+    if [ "$(init_kind)" = systemd ]; then systemctl is-active --quiet "$2.service"; else /etc/init.d/"$2" status >/dev/null 2>&1; fi ;;
+  restart|start)
+    if [ "$(init_kind)" = systemd ]; then systemctl "$1" "$2.service"; else /etc/init.d/"$2" "$1"; fi ;;
+  *) exit 2 ;;
+esac
+SVC_EOF
+chmod 755 "$LIB_DIR/svc.sh"
 log "agent 脚本 -> $LIB_DIR/agent.sh"
 
 # ---------------------------------------------------------------- credentials + units
@@ -292,6 +328,8 @@ EOF
 chmod 600 "$ETC_DIR/$NAME.creds"
 
 INTERVAL="${INTERVAL:-30}"
+
+if [[ $INIT == systemd ]]; then
 cat > "/etc/systemd/system/frpc-$NAME.service" <<EOF
 [Unit]
 Description=frp client $NAME (managed by frp-ops)
@@ -343,16 +381,60 @@ EOF
 
 systemctl daemon-reload
 systemctl enable --quiet "frpc-$NAME.service" "frp-ops-agent-$NAME.timer"
+STATUS_HINT="systemd: systemctl status frpc-$NAME / frp-ops-agent-$NAME.timer；journalctl -u frp-ops-agent-$NAME.service"
+else
+  # ---- procd (OpenWrt / iStoreOS) ----
+  # running.sha 逻辑与 systemd 版一致：每次启动前先记录将要加载的配置哈希
+  cat > "/etc/init.d/frpc-$NAME" <<EOF
+#!/bin/sh /etc/rc.common
+START=99
+STOP=10
+USE_PROCD=1
+start_service() {
+    test -f $VAR_DIR/config.toml && sha256sum $VAR_DIR/config.toml > $VAR_DIR/running.sha 2>/dev/null || true
+    procd_open_instance
+    procd_set_param command $FRPC_BIN_DIR/frpc -c $VAR_DIR/config.toml
+    procd_set_param respawn 3600 5 0
+    procd_set_param stdout 1
+    procd_set_param stderr 1
+    procd_close_instance
+}
+reload_service() {
+    "$FRPC_BIN_DIR/frpc" reload -c $VAR_DIR/config.toml >/dev/null 2>&1 || restart
+}
+EOF
+  chmod 755 "/etc/init.d/frpc-$NAME"
+
+  cat > "/etc/init.d/frp-ops-agent-$NAME" <<EOF
+#!/bin/sh /etc/rc.common
+START=99
+USE_PROCD=1
+start_service() { "$LIB_DIR/agent.sh" "$NAME" >> "$VAR_DIR/agent.log" 2>&1; }
+EOF
+  chmod 755 "/etc/init.d/frp-ops-agent-$NAME"
+
+  /etc/init.d/frpc-$NAME enable
+  /etc/init.d/frp-ops-agent-$NAME enable
+  # 轮询：cron 每 $INTERVAL 秒触发一轮（cron 最小粒度 1 分钟，秒级靠循环展开成 60s 内多次）
+  CRON_LINE="*/1 * * * * /etc/init.d/frp-ops-agent-$NAME start >/dev/null 2>&1"
+  touch /etc/crontabs/root
+  grep -qF "frp-ops-agent-$NAME" /etc/crontabs/root || echo "$CRON_LINE" >> /etc/crontabs/root
+  STATUS_HINT="procd: /etc/init.d/frpc-$NAME {status,restart}；日志 $VAR_DIR/agent.log"
+fi
 
 # ---------------------------------------------------------------- first cycle now
 log "立即执行第一轮 agent（拉配置并启动 frpc）"
 if [[ $FORCE -eq 1 && -f "$VAR_DIR/config.toml" ]]; then rm -f "$VAR_DIR/config.toml"; fi
 if ! "$LIB_DIR/agent.sh" "$NAME"; then
-  echo "WARN: 第一轮 agent 未完全成功，详见 $VAR_DIR/agent.log（timer 会持续重试）" >&2
+  echo "WARN: 第一轮 agent 未完全成功，详见 $VAR_DIR/agent.log（轮询会持续重试）" >&2
 fi
-systemctl start "frp-ops-agent-$NAME.timer"
+if [[ $INIT == systemd ]]; then
+  systemctl start "frp-ops-agent-$NAME.timer"
+else
+  /etc/init.d/frpc-$NAME start
+  /etc/init.d/cron restart 2>/dev/null || true
+fi
 
-log "完成。客户端 $NAME 已接入，配置由 $CONSOLE 统一管理。"
-echo "  - systemd: systemctl status frpc-$NAME / frp-ops-agent-$NAME.timer"
-echo "  - 日志:    $VAR_DIR/agent.log 、journalctl -u frp-ops-agent-$NAME.service"
+log "完成。客户端 $NAME 已接入，配置由 $CONSOLE 统一管理（init=$INIT）。"
+echo "  - $STATUS_HINT"
 echo "  - 卸载:    curl -fsSL $CONSOLE/install.sh | bash -s -- --console $CONSOLE --uninstall $NAME"
