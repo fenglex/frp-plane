@@ -528,9 +528,7 @@ def _tunnel_form_fields(form) -> dict:
 
 @router.post("/clients/{client_id}/tunnels/{tunnel_id}/delete")
 async def tunnel_delete(request: Request, client_id: int, tunnel_id: int, user: User = Depends(require_operator)):
-    form = await _form(request)
-    if not str(form.get("note", "")).strip():
-        return _redirect("请填写操作原因后再执行删除", "error", f"/clients/{client_id}", request)
+    # 原因说明可选：填写了会随请求提交，不填也允许删除
 
     def call():
         return service.tunnel_delete(user.username, tunnel_id)

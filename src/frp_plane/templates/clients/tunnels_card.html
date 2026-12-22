@@ -41,7 +41,7 @@
         </form>
         <form method="post" action="/clients/{{ v.client.id }}/tunnels/{{ t.id }}/delete" class="inline">
           <input type="hidden" name="_csrf" value="{{ csrf }}">
-          <button class="btn btn-sm btn-danger" type="submit" data-confirm="删除隧道 {{ t.name }}？（下发后客户端将移除它）" data-note="1">删除</button>
+          <button class="btn btn-sm btn-danger" type="submit" data-confirm="删除隧道 {{ t.name }}？（下发后客户端将移除它）原因说明可选。" data-note="optional">删除</button>
         </form>
       </td>
     </tr>

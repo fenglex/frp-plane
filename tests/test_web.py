@@ -164,7 +164,7 @@ def test_anonymous_redirects_to_login(ui):
 
 
 def test_client_delete_note_optional(ui, admin):
-    """客户端删除的原因说明可选：无 note 也允许删除；隧道删除仍必须填原因。"""
+    """客户端与隧道的删除原因说明均为可选：无 note 也允许删除。"""
     from frp_plane.app import service
     from frp_plane.app.service import ServiceError
     username, password = admin
@@ -177,15 +177,18 @@ def test_client_delete_note_optional(ui, admin):
     assert "已删除" in r.text
     with pytest.raises(ServiceError):
         service.client_get(c.id)
-    # 隧道删除仍必填：无 note 拒绝
+    # 隧道删除同样可选：无 note 直接删除成功
     c2, _ = service.client_create(username, name="node2", frps_id=frps.id, frp_version="0.72.1")
     t = service.tunnel_create(username, c2.id, name="web", type="tcp", local_ip="127.0.0.1", local_port=80, remote_port=8080)
     csrf2 = _csrf(ui.get(f"/clients/{c2.id}").text)
     r = ui.post(f"/clients/{c2.id}/tunnels/{t.id}/delete", data={"_csrf": csrf2}, follow_redirects=True)
-    assert "请填写操作原因" in r.text
-    assert service.tunnel_get(t.id).name == "web"
-    # 带 note → 删除成功
-    r = ui.post(f"/clients/{c2.id}/tunnels/{t.id}/delete", data={"_csrf": csrf2, "note": "测试清理"}, follow_redirects=True)
+    assert "隧道已删除" in r.text
+    with pytest.raises(ServiceError):
+        service.tunnel_get(t.id)
+    # 带 note 也成功
+    t2 = service.tunnel_create(username, c2.id, name="web2", type="tcp", local_ip="127.0.0.1", local_port=81, remote_port=8081)
+    csrf2 = _csrf(ui.get(f"/clients/{c2.id}").text)
+    r = ui.post(f"/clients/{c2.id}/tunnels/{t2.id}/delete", data={"_csrf": csrf2, "note": "测试清理"}, follow_redirects=True)
     assert "隧道已删除" in r.text
 
 
