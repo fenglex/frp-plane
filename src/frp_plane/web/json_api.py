@@ -58,7 +58,7 @@ def api_clients(user: User = Depends(require_user)):
         {
             "id": c.id, "name": c.name, "frps_id": c.frps_id, "grp": c.grp, "frp_version": c.frp_version,
             "state": c.state, "state_detail": c.state_detail, "last_seen": c.last_seen.isoformat(sep=" ") if c.last_seen else None,
-            # split dimensions: conn online|offline, cfg synced|dirty|pending|error, run ok|degraded|down|unknown
+            # split dimensions: conn online|offline, cfg synced|dirty|outdated|pending|error, run ok|degraded|down|unknown
             "conn_state": "offline" if service.is_offline(c, get_settings()) else "online",
             "cfg_state": c.cfg_state, "run_state": c.run_state,
             "tunnels": len(c.tunnels),

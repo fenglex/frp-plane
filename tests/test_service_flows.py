@@ -454,3 +454,45 @@ def test_v5_to_v6_migration_drops_api_keys(env):
         assert conn.execute(text("PRAGMA user_version")).scalar() == 6
         tables = [r[0] for r in conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))]
         assert "apikey" not in tables
+
+
+def test_cfg_state_outdated_is_not_error(env, setup):
+    """A client that runs an OLDER published version while a newer push is waiting is OUTDATED
+    (a normal transient), not ERROR. Regression: a second push used to flip an in-sync client to
+    cfg=error with a contradictory '等待客户端拉取' detail."""
+    service, client, token = setup
+    ok_status = '{"tcp":[{"name":"ssh","type":"tcp","status":"running","remote_addr":"127.0.0.1:16022"}]}'
+
+    def report(applied, error=""):
+        service.ingest_report(env, client.id, applied_hash=applied, prev_hash="", changed=False,
+                              verify_ok=not error, reload_ok=not error, frpc_running=True, error=error,
+                              status_json=ok_status, frpc_version="0.72.1", repaired=False)
+
+    def cfg():
+        return service.client_view(env, client.id).cfg_state
+
+    # never pushed / first push not yet pulled
+    assert cfg() == "pending"
+    v1 = service.push_publish(env, "tester", client.id, note="v1")
+    assert cfg() == "pending"
+    # agent applies v1
+    report(v1.push.sha256)
+    assert cfg() == "synced"
+    # edit without pushing: dirty
+    t = service.tunnel_list(client.id)[0]
+    service.tunnel_update("tester", t.id, local_port=2222)
+    assert cfg() == "dirty"
+    # push v2 while the client still runs v1 -> OUTDATED (was: error)
+    v2 = service.push_publish(env, "tester", client.id, note="v2")
+    assert cfg() == "outdated"
+    # agent reports v1 again: still outdated, never error
+    report(v1.push.sha256)
+    assert cfg() == "outdated"
+    assert service.client_get(client.id).state == "pending"
+    # agent applies v2
+    report(v2.push.sha256)
+    assert cfg() == "synced"
+    # an out-of-band hash (manual edit) is a genuine error and must stay one
+    report("deadbeef" * 8)
+    assert cfg() == "error"
+    assert service.client_get(client.id).state == "drift"

@@ -466,6 +466,9 @@ class ClientView:
     offline: bool
     last_push: Push | None
     latest_snapshot: Snapshot | None
+    # True when the client's applied_hash matches some snapshot this console has published,
+    # i.e. it runs an OLDER known version rather than something out-of-band (manual edit).
+    applied_is_known_push: bool = False
 
     @property
     def proxies(self) -> list[dict]:
@@ -476,12 +479,14 @@ class ClientView:
 
     # ---- three independent status dimensions -------------------------------
     # conn: online | offline          — is the agent heart-beating?
-    # cfg:  synced | dirty | pending | error — does the client run what the console renders now?
-    #       synced  = applied == live render (or == last push while offline)
-    #       dirty   = applied == last push, but tunnels/frps were edited since and not pushed
-    #       pending = never applied anything yet
-    #       error   = applied is neither the live render nor the last push (verify/reload failure,
-    #                 manual edit, half-applied) — the next poll retries by itself
+    # cfg:  synced | dirty | outdated | pending | error — does the client run what the console renders now?
+    #       synced   = applied == live render (or == last push while offline)
+    #       dirty    = applied == last push, but tunnels/frps were edited since and not pushed
+    #       outdated = a newer version was pushed and the agent has not applied it yet (still on
+    #                  the previous push) — a normal transient state, clears by itself next poll
+    #       pending  = never applied anything yet
+    #       error    = applied is neither the live render nor any known push (verify/reload failure,
+    #                  manual edit, half-applied) — the next poll retries by itself
     # run:  ok | degraded | down | unknown — is frpc up and is every expected proxy running?
     @property
     def conn_state(self) -> str:
@@ -495,7 +500,7 @@ class ClientView:
         if self.offline or c.cfg_state == "error":
             # offline keeps the last known verdict; an agent-reported error (verify/reload failed)
             # is only cleared by the next successful report, never by re-deriving from hashes.
-            return c.cfg_state if c.cfg_state in ("synced", "dirty", "pending", "error") else "pending"
+            return c.cfg_state if c.cfg_state in ("synced", "dirty", "outdated", "pending", "error") else "pending"
         if self.render is None:
             return "error"
         if c.applied_hash == self.render.sha256:
@@ -504,7 +509,10 @@ class ClientView:
             return "pending"
         if c.desired_hash and c.applied_hash == c.desired_hash:
             return "dirty"
-        # applied is neither the live render nor the last push: verify/reload error or manual edit
+        if c.applied_hash and c.applied_hash != c.desired_hash and self.applied_is_known_push:
+            # applied an older push, console has a newer one: just waiting for the next poll
+            return "outdated"
+        # applied is neither the live render nor any known push: verify/reload error or manual edit
         return "error"
 
     @property
@@ -526,6 +534,8 @@ class ClientView:
             return ""
         if self.cfg_state == "dirty":
             return "隧道/服务端有改动，尚未下发（点「下发配置」存快照并校验）"
+        if self.cfg_state == "outdated":
+            return "已下发新版本，等待客户端拉取应用（下个轮询周期自动完成）"
         if self.cfg_state == "pending":
             return "等待 agent 首次拉取配置"
         return c.state_detail or "配置与期望不一致"
@@ -578,7 +588,10 @@ def client_view(settings: Settings, id_or_name) -> ClientView:
             err = str(e)
         pending = bool(rr and rr.sha256 != c.desired_hash)
         offline = is_offline(c, settings)
-        return ClientView(c, frps, tunnels, rr, err, pending, offline, last_push, latest)
+        applied_known = bool(c.applied_hash) and s.scalar(
+            select(func.count(Snapshot.id)).where(Snapshot.client_id == c.id, Snapshot.sha256 == c.applied_hash)
+        ) > 0
+        return ClientView(c, frps, tunnels, rr, err, pending, offline, last_push, latest, applied_known)
 
 
 def all_client_views(settings: Settings) -> list[ClientView]:
@@ -682,10 +695,14 @@ def _publish(db, settings: Settings, client: Client, actor: str, note: str) -> P
     client.desired_hash = rr.sha256
     client.state = "pending"
     client.state_detail = "等待客户端拉取"
-    # the published version moved; until the agent applies it the client is one push behind
-    if client.cfg_state == "synced":
-        client.cfg_state = "dirty"
-    elif client.cfg_state != "error":
+    # the published version moved; until the agent applies it the client is one push behind.
+    # Any client that has already applied something is now OUTDATED; only a client that never
+    # applied anything stays "pending"; an agent-reported error is kept until the next report.
+    if client.cfg_state == "error":
+        pass
+    elif client.applied_hash:
+        client.cfg_state = "outdated"
+    else:
         client.cfg_state = "pending"
     p = Push(client_id=client.id, snapshot_id=snap.id, sha256=rr.sha256, status="pending", verify_ok=True, verify_output=ver.output,
              restart_required=rr.restart_required, requested_by=actor)
@@ -918,8 +935,13 @@ def ingest_report(
         elif applied == c.desired_hash:
             cfg = "dirty"                      # runs the last push, console renders something newer
             detail = "有改动尚未下发"
+        elif applied and db.scalar(
+            select(func.count(Snapshot.id)).where(Snapshot.client_id == c.id, Snapshot.sha256 == applied)
+        ) > 0:
+            cfg = "outdated"                   # runs an OLDER published version; a newer push is waiting
+            detail = "已下发新版本，等待客户端拉取应用"
         else:
-            cfg = "error"                      # neither live render nor last push: manual edit / half applied
+            cfg = "error"                      # neither live render nor any known push: manual edit / half applied
             detail = f"客户端已应用 {applied[:12] or '空'} ≠ 期望 {c.desired_hash[:12]}（将在下个周期自动重试）"
 
         # ---- runtime dimension (independent of config sync) ---------------------------------
@@ -933,7 +955,7 @@ def ingest_report(
         # ---- legacy roll-up kept for the JSON API / old callers ------------------------------
         if error:
             state = "failed"
-        elif cfg == "pending":
+        elif cfg in ("pending", "outdated"):
             state = "pending"
         elif cfg == "error":
             state = "drift"
